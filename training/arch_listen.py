@@ -60,7 +60,7 @@ def _song(root: Path, row: dict) -> dict:
     }
 
 
-def write_page(root: Path, rows: list[dict], title: str = "小灯爱唱歌 · 架构盲听") -> Path:
+def write_page(root: Path, rows: list[dict], title: str = "tomorin_sing · 架构盲听") -> Path:
     """Write a single HTML file. Regeneration preserves votes on unchanged clips."""
     root = Path(root).resolve()
     songs = [_song(root, row) for row in rows]
@@ -83,7 +83,7 @@ def write_page(root: Path, rows: list[dict], title: str = "小灯爱唱歌 · �
     page = page.replace('class="here">历史四模型盲听', 'class="here">架构盲听')
     page = page.replace('<a href="/#archive" class="return"><span data-icon="left"></span>返回音频归档</a>',
                         '<button class="return" id="export" title="导出包含版本名称的 JSON 投票记录">导出投票</button>')
-    page = page.replace('<title>模型盲听 · 小灯爱唱歌</title>', f'<title>{html.escape(title)}</title>')
+    page = page.replace('<title>模型盲听 · tomorin_sing</title>', f'<title>{html.escape(title)}</title>')
     if 'id="export"' not in page or 'src="/' in page or 'href="/' in page:
         raise ValueError("工作室模板发生变化，无法生成独立盲听页面")
     page = page.replace("</body>", f'<script type="application/json" id="songs">{payload}</script>\n'

@@ -601,5 +601,5 @@ $('help').onclick=()=>dialog('使用说明',[
  '素材库可导入、试听和筛选歌声。模型训练支持自动重复多轮、保存每次权重并对照《茜》。',
  '歌曲在本机处理。成品和分轨位于项目的「输出」目录。关闭标签不会停止训练，右上角电源键可关闭本地服务。'
 ].join('\n\n'));
-$('quit').onclick=()=>dialog('关闭本地工作室','浏览器标签页关闭后，服务仍可在后台运行。要立即停止服务吗？',async()=>{await api('quit',{});stopped=true;audio.pause();$('materialAudio').pause();$('device').textContent='已关闭';dialog('服务已关闭','重新双击「小灯爱唱歌.bat」即可启动。')},'关闭服务');
+$('quit').onclick=()=>dialog('关闭本地工作室','浏览器标签页关闭后，服务仍可在后台运行。要立即停止服务吗？',async()=>{await api('quit',{});stopped=true;audio.pause();$('materialAudio').pause();$('device').textContent='已关闭';dialog('服务已关闭','重新双击「tomorin_sing.bat」即可启动。')},'关闭服务');
 setPitch(defaultPitch);listenHome();loadLibrary().then(poll);

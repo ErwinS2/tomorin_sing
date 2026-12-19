@@ -94,7 +94,7 @@ PAGE = r"""<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src 'self' file:; img-src data:; base-uri 'none'">
-<title>逐段复听 · 小灯爱唱歌</title>
+<title>逐段复听 · tomorin_sing</title>
 <link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box}
@@ -179,7 +179,7 @@ footer{text-align:center;padding-top:15px;color:var(--sub);font-size:12px}
 <header>
   <div class="identity">
     <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 13v6m6-13v20m6-15v10m6-17v24m6-15v6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
-    <div><small>小灯爱唱歌 · 发声分类</small><h1>逐段复听</h1></div>
+    <div><small>tomorin_sing · 发声分类</small><h1>逐段复听</h1></div>
   </div>
   <p class="disclaimer">声学候选不等于确认的唱法，时长按片段去重。</p>
 </header>

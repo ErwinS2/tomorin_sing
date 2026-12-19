@@ -25,7 +25,7 @@
     document.documentElement.dataset.studio = "";
     $("studioHome").hidden = false;
     const heading = latest ? "E / G · 整曲盲听" : current ? "模型盲听 · 网络原版对照" : "历史盲听 · E 与 F";
-    document.title = heading + " · 小灯爱唱歌";
+    document.title = heading + " · tomorin_sing";
     document.querySelector(".here").textContent = heading;
     if (latest) {
       document.documentElement.dataset.g = "";
@@ -587,7 +587,7 @@
         // while still backing the route with E/F. Never label its F as classic.
         const about = await fetch("/api/about", {signal, cache:"no-store"});
         if (!about.ok || (await about.json()).studio09 !== true) {
-          throw Error("这是旧版工作室。请双击「小灯爱唱歌.bat」，从新窗口打开网络原版对照。");
+          throw Error("这是旧版工作室。请双击「tomorin_sing.bat」，从新窗口打开网络原版对照。");
         }
         if (signal.aborted) return;
         checkedServer = true;

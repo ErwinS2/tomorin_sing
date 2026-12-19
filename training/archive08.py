@@ -294,7 +294,7 @@ def verify(data=None):
 
 
 def _catalog(data):
-    lines = ["# 小灯爱唱歌 · 历史音频归档", "",
+    lines = ["# tomorin_sing · 历史音频归档", "",
              f'共 {len(data["groups"])} 组、{data["total"]:,} 个试听入口，按文件摘要计算有 '
              f'{data["unique"]:,} 份不同的声音文件。原始试听和归档以硬链接共享 '
              f'{data["physical_bytes"]/1e9:.2f} GB 存储空间，另节省 '

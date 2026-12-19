@@ -12,6 +12,9 @@
 !/training/
 !/tests/
 !/vendor/
+!/docs/
+/docs/*
+!/docs/scoring-07.md
 /cover/*
 !/cover/*.py
 !/cover/body_profile.json

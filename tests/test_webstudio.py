@@ -398,13 +398,14 @@ def test_launcher_skips_studio_without_current_mix_and_backing_modes(monkeypatch
         json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True)).encode(),
         json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True)).encode(),
         json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True,studio11extra=True)).encode(),
-        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True,studio11extra=True,studio15=True)).encode()]
+        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True,studio11extra=True,studio15=True)).encode(),
+        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True,studio11extra=True,studio15=True,displayName='tomorin_sing')).encode()]
     monkeypatch.setattr(web.http.client, "HTTPConnection", Mock(return_value=conn))
     opened = Mock()
     monkeypatch.setattr(web.webbrowser, "open", opened)
     web.main()
-    assert busy.call_args_list == [call(web.PORT+i) for i in range(8)] + [call(17882),call(17883)]
-    opened.assert_called_once_with(f"http://{web.HOST}:17883/")
+    assert busy.call_args_list == [call(web.PORT+i) for i in range(8)] + [call(17882),call(17883),call(17884)]
+    opened.assert_called_once_with(f"http://{web.HOST}:17884/")
 
 
 def test_stage07_busy_studio_fallback(monkeypatch):
@@ -449,6 +450,7 @@ def test_local_page_and_post_origin_guards(server):
     assert about["stage06DefaultMix"] == "whole"
     assert about["studio11extra"] is True
     assert about["studio15"] is True
+    assert about["displayName"] == "tomorin_sing"
     assert about["studio08"] is True
     assert request(server, "/api/library", headers={"Host": "other.invalid"})[0] == 403
     assert request(server, "/api/library", headers={"Sec-Fetch-Site": "cross-site"})[0] == 403

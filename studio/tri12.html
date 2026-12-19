@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>三版盲听 · 小灯爱唱歌</title>
+<title>三版盲听 · tomorin_sing</title>
 <link rel="icon" href="./shore.svg">
 <style>
 :root{--ink:#23243e;--sub:#686d85;--line:#e2e3ee;--accent:#6154d9;--soft:#efedff;--warm:#ffc194;
@@ -156,7 +156,7 @@ kbd{display:inline-block;text-align:center;padding:0 5px;min-width:20px;font:12p
 </style>
 <header><div class="wrap row">
  <svg viewBox="0 0 42 42" aria-hidden="true" style="stroke-width:3"><path d="M9 21v4m6-10v13m6-17v21m6-14v9m6-6v2"/><path stroke="none" fill="#ffdb9f" d="M31 6q.4 5 5 5-4.5.4-5 5-.4-4.6-5-5 4.5-.4 5-5"/></svg>
- <b>小灯爱唱歌</b><span>三版盲听</span>
+ <b>tomorin_sing</b><span>三版盲听</span>
  <div class="push row"><div id="meter" aria-hidden="true"></div><div id="done" role="status">正在准备…</div></div>
 </div></header>
 <p id="error" hidden role="alert"></p>
@@ -452,7 +452,7 @@ function tally(){
  if(!visible)return;
  const label=(r,k)=>r[k]==='tie'?'无明显差异':r.labels[r[k]];
  const names=[...Object.values(entries[0].labels).sort(),'无明显差异'];
- const totals=['小灯爱唱歌 · 四曲盲听 · 升 7 半音'];
+ const totals=['tomorin_sing · 四曲盲听 · 升 7 半音'];
  const table=$('#summary tbody');
  table.replaceChildren();
  for(const name of names){

@@ -23,7 +23,7 @@ assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
     const silk = presets.includes("silk");
     const performance = ["stage15", "stage14", "stage06"].filter(key => presets.includes(key));
     const stage = performance.length > 0;
-    assert.match(await page.title(), /小灯爱唱歌v1/);
+    assert.match(await page.title(), /tomorin_sing/);
     assert.deepEqual(presets, [...performance, "harmonic", ...(silk ? ["silk"] : []),
       "archPitch", "selected", ...(presets.includes("classic") ? ["classic"] : [])]);
     assert.equal(initial, performance[0] || "harmonic");

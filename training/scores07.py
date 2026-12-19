@@ -1,4 +1,4 @@
-"""Paired, CPU-only measurements for RVC 07. See 训练记录/架构07/评分标准.md.
+"""Paired, CPU-only measurements for RVC 07. See docs/scoring-07.md.
 
 Reuse one prepare(guide, hz, steps) object per recording across all arms.
 Use aggregate([compare(e0, f0), compare(e1, f1)]) for the dry-voice decision.
@@ -19,6 +19,8 @@ from training import p0_metrics as p0
 
 SR = p0.SR
 RULES = Path(__file__).resolve().parents[1]/"训练记录"/"架构07"/"评分标准.md"
+if not RULES.is_file():
+    RULES = Path(__file__).resolve().parents[1] / "docs" / "scoring-07.md"
 # Error name -> category, points available, exponential scale, non-inferiority limit.
 TERMS = {
     "not_hit_pct": ("melody", 18, 20., .30),

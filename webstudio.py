@@ -1,4 +1,4 @@
-"""小灯爱唱歌v1 – loopback-only browser workspace, no remote dependencies."""
+"""tomorin_sing – loopback-only browser workspace, no remote dependencies."""
 from __future__ import annotations
 
 import argparse
@@ -796,7 +796,7 @@ class Handler(BaseHTTPRequestHandler):
                               'fullSeparation':True,'pitchStudio':True,'harmonicStudio':True,'silkStudio':True,
                               'stage06Studio':True,'productionModes':True,'fusionMix':True,'partsMode':True,
                               'wholeMix':True,'stage06DefaultMix':'whole','studio08':True,'studio09':True,
-                              'studio11':True,'studio11extra':True,'studio15':True})
+                              'studio11':True,'studio11extra':True,'studio15':True,'displayName':'tomorin_sing'})
         if path=='/api/duels':
             obj,s.duel_files=duels()
             return self.send(obj)
@@ -851,7 +851,7 @@ def main():
                        and info.get("partsMode") is True and info.get("wholeMix") is True
                        and info.get("stage06DefaultMix") == "whole" and info.get("studio09") is True
                        and info.get("studio11") is True and info.get("studio11extra") is True
-                       and info.get("studio15") is True)
+                       and info.get("studio15") is True and info.get("displayName") == "tomorin_sing")
                 con.close()
                 if known:
                     if not args.no_browser:webbrowser.open(f'http://{HOST}:{port}/')

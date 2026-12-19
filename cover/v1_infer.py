@@ -1,4 +1,4 @@
-"""小灯爱唱歌v1. Bind the frozen W or X decoder inside one studio worker."""
+"""tomorin_sing. Bind the frozen W or X decoder inside one studio worker."""
 import json
 from unittest.mock import patch
 
@@ -26,7 +26,7 @@ def resolve(voice, checksum=True):
     files = [ROOT / p for p in BUNDLE[:6 if voice == W else 9]]
     for item in files:
         if not item.is_file():
-            raise ValueError(f"缺少 {item.relative_to(ROOT)}。请先恢复 v1 本机音色包，详见 README.md。")
+            raise ValueError(f"缺少 {item.relative_to(ROOT)}。请运行 python voicepack.py --download，详见 README.md。")
     index, selection, receipt, model, meta, air = files[:6]
     if checksum is False:
         return model, index, dict(experiment=15 if voice == X else 14)

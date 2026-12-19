@@ -123,7 +123,7 @@ class Player(tk.Tk):
         from cover.listening import Listening, BG, TEXT
 
         super().__init__()
-        self.title("小灯爱唱歌  ·  对照试听")
+        self.title("tomorin_sing  ·  对照试听")
         self.configure(bg=BG)
         self.paths = sorted((ROOT / "输出").glob("*/处理记录.json"),
                             key=lambda p: p.stat().st_mtime_ns, reverse=True)

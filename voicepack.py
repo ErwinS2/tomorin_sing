@@ -1,13 +1,18 @@
-"""Export or restore the private inference files for 小灯爱唱歌v1. No network required."""
+"""Install the published tomorin_sing weights or restore an original v1 backup."""
 import argparse
 import hashlib
 from pathlib import Path
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
-from assets import ROOT, digest
+from assets import ROOT, digest, download
 from cover.v1_infer import BUNDLE, W, X, resolve
 
-# Frozen byte sizes and SHA-256 values, in BUNDLE order. Never trust a manifest in the ZIP.
+RELEASE = "tomorin_sing-v1.0.1-weights.zip"
+URL = "https://github.com/ErwinS2/tomorin_sing/releases/download/v1.0.1/" + RELEASE
+SHA256 = "d101b5904abcc755bb21c550d93b111be84e48ec90736b15a2c2c6d6638105ac"
+
+# Original v1 receipts are accepted for offline upgrades. Public releases use
+# inference-only receipts, without source identifiers or per-recording metrics.
 FILES = dict(zip(BUNDLE, (
     (80062509, "15b1860b43d2aa11e8299b6f42b463f6d63b59f181dc8ae4459ea2b093cde33b"),
     (38894, "5022b9f0563f17522e3c78e7ab699120ecc827d5b18f0d08ba43c55b94733c4d"),
@@ -19,6 +24,14 @@ FILES = dict(zip(BUNDLE, (
     (27258, "b80be10ee318272c8cbda83d3522800b4d904e966728b5852e3cdc58239e445b"),
     (136932, "d09b835a08e57b775617efa666dcbc0fbd251f2d8d0b9e0bc528adb7a781d4b1"),
 ), strict=True))
+PUBLIC = {
+    **FILES,
+    BUNDLE[1]: (686, "190e584657e891cbd48a4a2cb17ccc4e2a08b2829a5007e537449cc13bf24df3"),
+    BUNDLE[2]: (116, "595e9c55b21a396d70542103f7d2caf8a27fc61f6293d9729b080c0a8604b90b"),
+    BUNDLE[4]: (576, "96cee5c44d8ec8c61efa7e197d1099aace7eca218f54f1550e6dca7f22f6fd1c"),
+    BUNDLE[6]: (596, "1cf98439517a311910faa463dea1438b6d122cba5c3dc2daa81208006d3ea9f8"),
+    BUNDLE[7]: (276, "2601c78cbd3d181c6167adf390696fe7a07566f0ef3ff3d9449644826e3cc647"),
+}
 
 
 def local(name):
@@ -28,11 +41,21 @@ def local(name):
     return path
 
 
+def profile(entries):
+    for files in (PUBLIC, FILES):
+        if entries == files:
+            return files
+    raise ValueError("音色包文件与发布记录不一致，请检查版本和 SHA-256")
+
+
 def check():
-    for name, (size, sha) in FILES.items():
+    entries = {}
+    for name in FILES:
         path = local(name)
-        if not path.is_file() or path.stat().st_size != size or digest(path) != sha:
-            raise ValueError(f"缺少或不匹配的 v1 文件 {name}")
+        if not path.is_file():
+            raise ValueError(f"缺少 {name}，请运行 python voicepack.py --download")
+        entries[name] = (path.stat().st_size, digest(path))
+    profile(entries)
     resolve(W)
     resolve(X)
 
@@ -50,21 +73,24 @@ def export(path):
 def verify(bundle):
     names = bundle.namelist()
     if len(names) != len(FILES) or set(names) != set(FILES):
-        raise ValueError("音色包文件清单与 v1 不匹配")
-    for name, (size, sha) in FILES.items():
+        raise ValueError("音色包文件清单不匹配")
+    entries = {}
+    for name in FILES:
         info = bundle.getinfo(name)
-        if info.compress_type != ZIP_STORED or info.file_size != size or info.compress_size != size:
+        sizes = {m[name][0] for m in (PUBLIC, FILES) if name in m}
+        if (info.compress_type != ZIP_STORED or info.file_size not in sizes
+                or info.compress_size != info.file_size):
             raise ValueError(f"文件格式或大小异常 {name}")
         with bundle.open(info) as src:
-            if hashlib.file_digest(src, "sha256").hexdigest() != sha:
-                raise ValueError(f"校验失败 {name}")
+            entries[name] = (info.file_size, hashlib.file_digest(src, "sha256").hexdigest())
+    return profile(entries)
 
 
 def restore(path):
     with ZipFile(path) as bundle:
-        verify(bundle)
+        files = verify(bundle)
         missing = []
-        for name, (_, sha) in FILES.items():
+        for name, (_, sha) in files.items():
             dest = local(name)
             if not dest.exists():
                 missing.append(name)
@@ -79,15 +105,28 @@ def restore(path):
     check()
 
 
+def install():
+    if all(local(name).is_file() for name in FILES):
+        check()
+        return
+    archive = local(".cache/" + RELEASE)
+    local(".cache/" + RELEASE + ".part")
+    download(archive, URL, SHA256)
+    restore(archive)
+
+
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="小灯爱唱歌v1 · 私有音色包，仅本机操作")
+    parser = argparse.ArgumentParser(description="tomorin_sing · X 与 W 配套权重及索引")
     action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--download", action="store_true", help="下载并校验 GitHub 发布的 X 与 W 音色")
     action.add_argument("--check", action="store_true", help="核验本机 X 与 W 音色")
-    action.add_argument("--export", type=Path, metavar="ZIP", help="新建音色包，禁止覆盖")
-    action.add_argument("--restore", type=Path, metavar="ZIP", help="从 v1 音色包恢复缺失文件")
+    action.add_argument("--export", type=Path, metavar="ZIP", help="新建本机备份，禁止覆盖")
+    action.add_argument("--restore", type=Path, metavar="ZIP", help="从音色包恢复缺失文件")
     args = parser.parse_args()
     try:
-        if args.export:
+        if args.download:
+            install()
+        elif args.export:
             export(args.export)
         elif args.restore:
             restore(args.restore)
@@ -95,4 +134,4 @@ if __name__ == "__main__":
             check()
     except (OSError, BadZipFile, ValueError, RuntimeError) as exc:
         parser.exit(1, f"操作失败。{exc}\n")
-    print(f"小灯爱唱歌v1 · X 与 W 校验通过，共 {len(FILES)} 个文件")
+    print(f"tomorin_sing · X 与 W 校验通过，共 {len(FILES)} 个文件")

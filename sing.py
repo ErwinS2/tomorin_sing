@@ -1,4 +1,4 @@
-"""小灯爱唱歌v1 · local conversion CLI used by gui.py."""
+"""tomorin_sing · local conversion CLI used by gui.py."""
 import argparse
 import json
 import math
@@ -43,7 +43,7 @@ def default_voice():
 
 
 def args_for(argv=None):
-    parser = argparse.ArgumentParser(description="小灯爱唱歌v1 · 本机歌曲分离、RVC v2 歌声转换及混音")
+    parser = argparse.ArgumentParser(description="tomorin_sing · 本机歌曲分离、RVC v2 歌声转换及混音")
     parser.add_argument("song", type=Path, help="本地歌曲，指定 --backing 时为独立导唱")
     parser.add_argument("--backing", type=Path, help="与导唱对齐的独立伴奏，跳过歌曲分离")
     parser.add_argument("--quality", choices=["seven", "full"], default="full",

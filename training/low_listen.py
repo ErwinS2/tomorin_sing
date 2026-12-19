@@ -82,8 +82,8 @@ function followWave() {
 for (const name of ["playing", "pause", "seeked", "ended"]) audio.addEventListener(name, followWave);
 """
 
-LOW_PAGE = (PAGE.replace("逐段复听 · 小灯爱唱歌", TITLE)
-            .replace("小灯爱唱歌 · 发声分类", "小灯爱唱歌 · 低音寻声")
+LOW_PAGE = (PAGE.replace("逐段复听 · tomorin_sing", TITLE)
+            .replace("tomorin_sing · 发声分类", "tomorin_sing · 低音寻声")
             .replace("<h1>逐段复听</h1>", f"<h1>{TITLE}</h1>")
             .replace("声学候选不等于确认的唱法，时长按片段去重。",
                      "频率为目标低音区间的基频中位数。点击标注可循环聆听元音。")

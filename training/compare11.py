@@ -60,7 +60,7 @@ def main(port):
         return " · ".join(f"[{title}]({url}?song={i}&mode={mode}&track={track})"
              for title,mode,track in (("干声","model","dry"),("同 K","model","mix"),
                                       ("双压开关","compression","mix"),("成品","final","mix")))
-    lines=["# 小灯爱唱歌 · G 版四首整曲对比","",
+    lines=["# tomorin_sing · G 版四首整曲对比","",
            f"同一份混合组第 15 轮权重，主唱和 J 伴奏均升 7 半音。[打开本机工作室]({url})，按 X 原位切换。",
            "", "## 补测两首旧歌", "",
            "沿用旧 E 干声、原 K 成品和完整分轨。每首歌内，G 与 E 的设备、导唱、随机种子、调号和分段相同。"

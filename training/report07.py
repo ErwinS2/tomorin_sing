@@ -114,7 +114,7 @@ def report():
     r,h,a,info=check_outputs()
     decision=r["overall"]["F"]
     title="F 达到本轮工程晋级要求" if decision["passed"] else "F 未达到晋级要求，保留 E 为默认音色"
-    summary=["# 小灯爱唱歌 · 架构 07 整曲验收","",f"**{title}。** 两曲等权，"
+    summary=["# tomorin_sing · 架构 07 整曲验收","",f"**{title}。** 两曲等权，"
              f"E {decision['baseline']:.3f}，F {decision['score']:.3f}，变化 {decision['delta']:+.3f} 分。",
              "","| 整曲，均升 7 半音 | 秒 | E | F | 变化 | 单曲未达项 | 等响复听 |",
              "| --- | ---: | ---: | ---: | ---: | --- | --- |"]

@@ -40,7 +40,7 @@ def summary():
     if sum(take)!=3*meta["steps"] or progress["steps"]!=meta["steps"]:
         raise ValueError("采样总数异常")
     lines=[
-      "# 小灯爱唱歌 · G 版整曲验收",
+      "# tomorin_sing · G 版整曲验收",
       "",
       f'混合组选中第 **{epoch} 轮**（{meta["steps"]} 步）。纯真人组暂停，未参与本次选轮和对比。'
       f'干声门槛{status(report["check"])}。保留 E＋J＋K 为默认基准。',

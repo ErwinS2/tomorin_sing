@@ -149,7 +149,7 @@ main{margin:15px auto}.grid{grid-template-columns:repeat(2,1fr)}
 h1{font-size:24px}article{padding:14px}.row{gap:8px}#title{font-size:17px}
 #volume{width:82px}#controls button{padding:7px 11px}}
 </style></head><body><main>
-<header><div><small>小灯爱唱歌　/　干声对照</small><h1>搁浅 · 字头消融</h1></div>
+<header><div><small>tomorin_sing　/　干声对照</small><h1>搁浅 · 字头消融</h1></div>
 <small id="stats"></small></header>
 <nav id="cues" class="grid" aria-label="选择两秒循环"></nav>
 <article>

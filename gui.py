@@ -231,7 +231,7 @@ def reset_mix(app):
 class Studio(tk.Tk):
     def __init__(self, song):
         super().__init__()
-        self.title("小灯爱唱歌v1  ·  本地翻唱工作室")
+        self.title("tomorin_sing  ·  本地翻唱工作室")
         self.configure(bg=BG)
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.scale_factor = self.winfo_fpixels("1i") / 96
@@ -383,7 +383,7 @@ class Studio(tk.Tk):
             x = p(3 + i * 6)
             icon.create_line(x, p(17-size), x, p(17+size), capstyle="round",
                              fill=GOLD if i == 2 else MINT, width=p(3))
-        ttk.Label(header, text="小灯爱唱歌v1", style="Title.TLabel").pack(side="left")
+        ttk.Label(header, text="tomorin_sing", style="Title.TLabel").pack(side="left")
         ttk.Label(header, text="高松灯  /  本地 AI 翻唱", style="Plain.TLabel").pack(side="left", padx=p(15))
         ttk.Button(header, text="输出目录", command=self.open_folder).pack(side="right")
         self.left = ttk.Frame(self.form, style="Plain.TFrame")
@@ -920,7 +920,7 @@ class Studio(tk.Tk):
     def show_log(self):
         if not self.log_window or not self.log_window.winfo_exists():
             self.log_window = tk.Toplevel(self, bg=FIELD)
-            self.log_window.title("小灯爱唱歌v1 · 运行日志")
+            self.log_window.title("tomorin_sing · 运行日志")
             self.log_text = tk.Text(self.log_window, bg=FIELD, fg=TEXT, wrap="word", width=78,
                                     height=24, relief="flat", padx=12, pady=12, font=("Consolas", 10))
             bar = ttk.Scrollbar(self.log_window, command=self.log_text.yview)
