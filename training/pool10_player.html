@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小灯爱唱歌 · 混合数据集 10</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f6f3;color:#152d38;font:15px/1.6 "Microsoft Yahei",sans-serif}
+main{max-width:1100px;padding:24px 20px 80px;margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+h1{font-size:26px;margin:4px 0;color:#123243}small{color:#5c6c74;font-size:13px}
+.logo{letter-spacing:2px;color:#166854;font-size:12px;font-weight:bold}
+#deck{position:sticky;top:0;z-index:1;padding:15px 18px 10px;background:#123243;color:white;border-radius:12px;margin:20px 0;box-shadow:0 4px 12px #19302e12}
+#title{font-size:18px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tip{color:#addccc;display:block}
+audio{display:block;margin:12px 0 6px;width:100%;height:38px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;align-items:center}
+button,input,select{font:inherit;font-size:14px;background:#fff;color:#123243;padding:7px 10px;border:1px solid #cdd8d9;border-radius:7px}
+button,select{cursor:pointer}button:hover{background:#e1f4ed;border-color:#18725f}
+button:disabled{opacity:.4;cursor:default}input{min-width:0;flex:1}
+#deck button{padding:3px 11px;border:0;background:#315260;color:#fff}#deck button:hover{background:#2d725f}
+#deck label{margin-left:auto;font-size:13px}
+#count{margin:14px 0 8px;color:#4a6667}
+.entry{display:grid;grid-template-columns:92px 1fr 100px 100px;align-items:center;gap:10px;padding:10px;border-bottom:1px solid #dce3e2}
+.entry.active{background:#d9eee6}.pick{color:#084437;font-weight:bold;background:transparent;border:none;text-align:left}
+.song{overflow-wrap:anywhere}.entry small{display:block}.entry button:not(.pick){color:#166854;font-size:13px}
+.head{color:#5a6e74;font-size:13px}.head span:nth-last-child(-n+2){text-align:center}
+@media(max-width:650px){main{padding:14px 10px 50px}.entry{grid-template-columns:67px 1fr 68px 68px;gap:5px;font-size:13px;padding:8px 2px}.entry button{padding:7px 2px}small{font-size:11px}h1{font-size:22px}#deck{padding:10px;margin:12px 0}#title{font-size:15px}#deck button{font-size:12px}select{max-width:48%}input{min-width:100%}}
+</style>
+<main>
+<header><div><span class="logo">小灯爱唱歌　/　训练素材</span><h1>混合数据集 10</h1><small>40 kHz　·　单声道浮点干声　·　253 段　·　12 分 58.20 秒</small></div>
+<small>解压后打开本页。点编号听整段，点秒数听最长标记区间及前后文。<br>假声倾向根据声学特征筛选，尚未逐段人工确认。</small></header>
+<div id="deck">
+<b id="title">选择片段</b><small id="tip">可按来源、声区或曲名筛选</small>
+<audio id="sound" controls preload="metadata"></audio>
+<div class="controls"><button id="prev">上一段</button><button id="next">下一段</button><button id="full">整段</button><label><input type="checkbox" id="loop" style="min-width:0"> 循环所选区间</label></div>
+</div>
+<div class="controls">
+<select id="group" aria-label="素材来源"><option value="">全部来源</option><option value="real">真人</option><option value="ai">外部 AI</option><option value="synthetic">E 定向合成</option></select>
+<select id="zone" aria-label="声区"><option value="">全部声区</option><option value="light">疑似假声</option><option value="high">持续高音</option><option value="both">一段内两者都有</option></select>
+<select id="order" aria-label="排序"><option value="">按编号</option><option value="light">假声倾向时长</option><option value="high">高音时长</option></select>
+<input id="query" placeholder="搜索曲名或编号" aria-label="搜索曲名或编号">
+</div>
+<div id="count" aria-live="polite"></div>
+<div class="entry head"><span>编号</span><span>曲名与来源</span><span>高音</span><span>假声倾向</span></div>
+<div id="list"></div>
+</main>
+<script>
+const data=__POOL_DATA__;
+const $=id=>document.getElementById(id), player=$("sound");
+let view=[],chosen=null,start=0,stop=null,ticket=0;
+function choose(row,key="",autoplay=true){
+ if(!row)return;
+ const tag=++ticket;
+ const span=key?row[key].best:null;
+ start=span?Math.max(0,span[0]-.25):0;
+ stop=span?Math.min(row.seconds,span[1]+.25):null;
+ $("title").textContent=row.id+"　"+row.title;
+ $("tip").textContent=row.category+"　·　"+(span?(key==="light"?"疑似假声":"清晰高音")+" "+span[0].toFixed(2)+"–"+span[1].toFixed(2)+" 秒":"全段 "+row.seconds.toFixed(2)+" 秒");
+ player.pause(); player.onloadedmetadata=null;
+ const same=chosen===row;chosen=row;
+ const go=()=>{if(tag!==ticket)return;player.currentTime=start;if(autoplay)player.play().catch(()=>{if(ticket===tag)$("tip").textContent="请用播放器的播放键，或检查解压后的 audio 目录。";});};
+ if(!same||!player.readyState){player.onloadedmetadata=go;player.src=row.path;player.load();}else go();
+ document.querySelectorAll(".entry.active").forEach(e=>e.classList.remove("active"));$(row.id)?.classList.add("active");
+}
+function jump(d){if(!view.length)return;const pos=view.indexOf(chosen);const row=view[pos<0?0:(pos+d+view.length)%view.length];choose(row);$(row.id)?.scrollIntoView({block:"center"});}
+$("prev").onclick=()=>jump(-1);$("next").onclick=()=>jump(1);$("full").onclick=()=>choose(chosen);
+function repeat(){player.currentTime=start;player.play().catch(()=>{});}
+player.onended=()=>{if($("loop").checked)repeat();};
+function tick(){if(!player.paused&&stop!==null&&player.currentTime>=stop){if($("loop").checked)repeat();else player.pause();}requestAnimationFrame(tick);}
+requestAnimationFrame(tick);
+function element(tag,text){const e=document.createElement(tag);e.textContent=text;return e;}
+function render(){
+ let q=$("query").value.trim().toLowerCase(), zone=$("zone").value, group=$("group").value, order=$("order").value;
+ view=data.filter(r=>(!group||r.kind===group)&&(!zone||(zone==="both"?(r.high.best&&r.light.best):r[zone].best))&&(r.title+r.id).toLowerCase().includes(q));
+ if(order)view.sort((a,b)=>b[order].sum-a[order].sum);
+ $("list").replaceChildren();
+ $("count").textContent=view.length+" 段　·　"+view.reduce((n,r)=>n+r.seconds,0).toFixed(2)+" 秒　·　高音按连续 140 毫秒及以上的清晰 C5+ 片段定位";
+ for(const r of view){
+  let e=element("div","");e.className="entry"+(r===chosen?" active":"");e.id=r.id;
+  let b=element("button","▷ "+r.id);b.className="pick";b.onclick=()=>choose(r);
+  let name=element("div",r.title);name.className="song";name.append(element("small",r.category+"　·　"+r.seconds.toFixed(2)+" s"));e.append(b,name);
+  for(const key of ["high","light"]){let item=r[key];let t=element("button",item.best?item.sum.toFixed(2)+" s":"—");t.disabled=!item.best;t.title="累计标记时长，点按播放最长区间";t.onclick=()=>choose(r,key);e.append(t);}
+  $("list").append(e);
+ }
+}
+for(let k of ["group","zone","query","order"])$(k).oninput=render;
+render();choose(data.find(x=>x.id==="S6011")||view[0],"light",false);
+</script>
+</html>

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>模型盲听 · 小灯爱唱歌</title>
+  <link rel="icon" href="/cover.svg">
+  <link rel="stylesheet" href="/studio.css">
+  <link rel="stylesheet" href="/compare.css">
+  <script src="/compare.js" defer></script>
+</head>
+<body>
+<header>
+  <div class="wrap bar">
+    <a href="/" class="brand"><span class="mark"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M5 18v-3m6 10V9m6 20V5m6 19V10m6 10v-6"/></svg></span>小灯爱唱歌</a>
+    <span class="here">历史四模型盲听</span>
+    <a href="/#archive" class="return"><span data-icon="left"></span>返回音频归档</a>
+  </div>
+</header>
+<main class="wrap">
+  <p id="offline" role="alert" hidden>连接中断，稍后自动重试。也可以刷新曲目列表。</p>
+  <p id="volatile" role="alert" hidden>浏览器存储不可用，选择只在当前页面生效。</p>
+  <div class="layout">
+    <div id="waiting" class="deck">
+      <img src="/cover.svg" alt="" class="art">
+      <h1 id="waitingTitle">正在读取对照曲目</h1>
+      <p id="waitingText" role="status">同一首歌的四个版本会随机排列。</p>
+    </div>
+    <div class="column" id="workspace" hidden>
+      <section class="deck" aria-label="同步播放器">
+        <div class="line heading">
+          <img class="art" src="/cover.svg" alt="">
+          <div class="space">
+            <h1 id="song"></h1>
+            <div id="meta" class="caption"></div>
+          </div>
+          <div class="line neighbors">
+            <button class="icon" id="previous" data-icon="left" title="上一首 ↑" aria-label="上一首"></button>
+            <button class="icon" id="next" data-icon="right" title="下一首 ↓" aria-label="下一首"></button>
+          </div>
+        </div>
+        <div class="takes" id="takes" role="group" aria-label="切换试听版本"></div>
+        <div class="wavebox">
+          <canvas id="wave" aria-hidden="true"></canvas>
+          <input id="position" type="range" aria-label="播放位置" min="0" max="16" step="0.01" value="0">
+          <div id="load" role="status"><span id="message"></span><button id="retry" class="ghost" hidden>重试</button></div>
+        </div>
+        <div class="line times"><time id="elapsed">00:00</time><span id="now"></span><time id="length">00:16</time></div>
+        <div class="transport">
+          <div class="side">
+            <button id="loop" class="icon" data-icon="loop" title="循环播放 L" aria-label="循环播放" aria-pressed="true"></button>
+            <button id="restart" class="icon" data-icon="restart" title="回到开头" aria-label="回到开头"></button>
+          </div>
+          <div class="center">
+            <button class="icon" id="back" data-icon="back" title="后退 3 秒 ←" aria-label="后退 3 秒"></button>
+            <button id="play" title="播放 空格" aria-label="播放" data-icon="play"></button>
+            <button class="icon" id="forward" data-icon="forward" title="前进 3 秒 →" aria-label="前进 3 秒"></button>
+          </div>
+          <div class="side volume">
+            <button id="mute" class="icon" title="静音" aria-label="静音" data-icon="volume"></button>
+            <input type="range" id="volume" min="0" max="100" value="72" aria-label="音量">
+          </div>
+        </div>
+      </section>
+      <section class="card decision">
+        <div class="focus"><span data-icon="phones"></span><b>试听重点</b><span id="focus"></span></div>
+        <div class="prompt">
+          <div class="space" aria-live="polite"><h2 id="choice"></h2><p id="guide"></p></div>
+          <button class="quiet" id="skip">下一首未选<span data-icon="right"></span></button>
+        </div>
+        <div class="controls">
+          <button id="prefer" class="primary"><span data-icon="heart"></span><span id="preferText"></span></button>
+          <button id="tie">听不出差别</button>
+          <button id="show"><span data-icon="eye"></span>揭晓本曲</button>
+          <button id="again" hidden><span data-icon="shuffle"></span>重新盲听本曲</button>
+          <button id="results" class="primary" hidden><span data-icon="chart"></span>查看偏好统计</button>
+        </div>
+      </section>
+      <div class="keys" aria-label="键盘快捷键">
+        <span><kbd>空格</kbd>播放 / 暂停</span>
+        <span><kbd>1–4</kbd>切换版本</span>
+        <span><kbd>←</kbd><kbd>→</kbd>跳转 3 秒</span>
+        <span><kbd>↑</kbd><kbd>↓</kbd>换曲</span>
+        <span><kbd>L</kbd>循环</span>
+      </div>
+    </div>
+    <aside class="card shelf">
+      <div class="line">
+        <h2><span data-icon="list"></span>升 5 半音</h2>
+        <span class="badge" id="count" aria-live="polite">0 首</span>
+        <div class="space"></div>
+        <button class="quiet" id="refresh"><span data-icon="refresh"></span>刷新</button>
+      </div>
+      <div class="seg" id="rounds" role="group" aria-label="切换盲听轮次" hidden>
+        <button id="retrain5" aria-pressed="false">本轮盲听</button>
+        <button id="models5" aria-pressed="false">上轮盲听</button>
+        <button id="arch1" aria-pressed="false" title="架构一 · 音高与能量" hidden>架构一</button>
+        <button id="arch2" aria-pressed="false" title="架构二 · 分层、检索与声源" hidden>架构二</button>
+      </div>
+      <input type="search" id="search" placeholder="搜索歌名或歌手" aria-label="搜索歌名或歌手" aria-controls="queue">
+      <div class="line summaryRow">
+        <b id="progressLabel">已选 0 首</b>
+        <button id="stats" class="quiet"><span data-icon="chart"></span>偏好统计</button>
+      </div>
+      <progress id="progress" aria-label="已选择曲目" value="0" max="43"></progress>
+      <div id="queue" role="region" tabindex="0" aria-label="曲目列表，可上下滚动"></div>
+      <div id="pending" role="status"></div>
+    </aside>
+  </div>
+</main>
+<dialog id="dialog" aria-labelledby="dialogTitle">
+  <div class="line">
+    <h2 class="space" id="dialogTitle"></h2>
+    <button class="icon" id="close" data-icon="close" aria-label="关闭"></button>
+  </div>
+  <p id="description"></p>
+  <div id="bars"></div>
+  <div class="line footer">
+    <button id="cancel">返回试听</button>
+    <button id="reset" class="primary" hidden>清除本曲选择并重新排序</button>
+    <button id="showAll" class="primary" hidden>揭晓已选曲目</button>
+  </div>
+</dialog>
+<div id="notice" role="status" hidden></div>
+</body>
+</html>

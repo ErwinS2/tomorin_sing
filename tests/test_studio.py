@@ -1,0 +1,467 @@
+import json
+import os
+from unittest.mock import Mock
+
+import numpy as np
+import pytest
+
+import assets
+from cover import audio, formant, voice, v1_infer
+from cover.storage import share_stems, same_stem, STEMS
+from gui import Studio, command
+from sing import args_for, run
+from cover.pitch import note_metrics as high_notes
+
+
+def test_high_notes_keep_unvoiced_frames_in_denominator():
+    source = np.array([200, 400, 400, 400, 400, 400, 400.])
+    converted = np.array([400, 800, 800, 0, 0, 400, 800.])
+    envelope = np.array([1, 1, 1, 1, 1, 1, 0.])
+    stats = high_notes(source, converted, envelope, 12)
+    assert stats == {"source_threshold_hz": 392, "source_seconds": .05,
+                     "detected_pct": 60., "within_50_cents_pct": 40.,
+                     "longest_undetected_ms": 20}
+    assert high_notes(source, converted, envelope, 12, 450)["detected_pct"] is None
+
+
+def test_missing_presets_are_offline(tmp_path, monkeypatch):
+    monkeypatch.setattr(assets, "ROOT", tmp_path)
+    monkeypatch.setattr(assets, "download", lambda *_: pytest.fail("unexpected download"))
+    for preset in ("harmonic", "silk", "archPitch", "selected", "stage06"):
+        with pytest.raises(ValueError, match="缺少"):
+            assets.local_voice(preset)
+
+
+def test_octave():
+    for hz in (145, 275, 510):
+        plan = voice.pitch_plan(np.full(90, hz), np.ones(90), "octave")
+        assert plan["voice_semitones"] == 12 and plan["backing_semitones"] == 0
+        assert plan["rvc_semitones"] + plan["vocal_post_semitones"] == 12
+        assert bool(plan["vocal_post_semitones"]) == (hz == 510)
+        assert plan["output_hz_p10_median_p90_estimate"][1] == hz * 2
+
+
+@pytest.mark.parametrize("request_key,first,second", [("octave9", 9, 3), ("12", 12, 0), ("post12", 0, 12)])
+def test_fixed_octave_options(tmp_path, request_key, first, second):
+    path = tmp_path/"歌.wav"
+    path.touch()
+    args = args_for(command(str(path), "full", request_key, 0, .52, False)[3:])
+    for hz in (165, 435):
+        plan = voice.pitch_plan(np.full(90, hz), np.ones(90), args.pitch)
+        assert (plan["rvc_semitones"], plan["vocal_post_semitones"]) == (first, second)
+        assert plan["backing_semitones"] == 0 and plan["voice_semitones"] == 12
+
+
+def test_solo_post_transpose():
+    x = np.sin(2*np.pi*300*np.arange(3*audio.SR)/audio.SR).astype("f")
+    y = audio.shift_solo(x, 9)
+    assert x.shape == y.shape
+    hz = np.argmax(np.abs(np.fft.rfft(y[audio.SR:2*audio.SR])))
+    assert abs(hz - 300 * 2**.75) <= 1
+
+
+def test_desktop_to_cli(tmp_path, monkeypatch):
+    monkeypatch.setattr(v1_infer, "ROOT", tmp_path)
+    song = tmp_path / "我的歌.wav"
+    music = tmp_path / "伴奏.wav"
+    song.touch()
+    music.touch()
+    def parse(**kwargs):
+        return args_for(command(str(song), "full", "octave", -.5, .52, False,
+                                ("15", "20"), room=.1, **kwargs)[3:])
+    args = parse(sections="0-4.5，8-9")
+    assert args.instrumental == [[0, 4.5], [8, 9]]
+    assert args.pitch == "octave" and args.room == .1 and args.index_rate == .52
+    assert args.voice == "stage06" and args.fullness == "natural"
+    assert args.mix_mode == "whole"
+    assert args.backing_mode == "parts"
+    archived = parse(voice="harmonic")
+    assert (archived.backing_mode, archived.mix_mode) == ("smart", "auto")
+    assert parse(voice="selected").voice == "selected"
+    assert args_for([str(song)]).formant == parse().formant == 0
+    for step in (-3, -.1, 1.2, 3):
+        assert parse(formant=step).formant == step
+    for bad in (-3.1, 3.01, float("inf"), float("nan")):
+        with pytest.raises(ValueError, match="共振峰"):
+            parse(formant=bad)
+        with pytest.raises(SystemExit):
+            args_for([str(song), "--formant", str(bad)])
+    with pytest.raises(SystemExit):
+        args_for([str(song), "--voice", "selected", "--model", str(song)])
+    guide = parse(backing=str(music), sections="1-2")
+    assert guide.quality == "guide" and not guide.instrumental
+    for invalid in ("1-0", "ab", "0-NaN", "1-2-3"):
+        with pytest.raises(ValueError):
+            parse(sections=invalid)
+    with pytest.raises(ValueError):
+        parse(backing=str(song))
+
+
+@pytest.mark.parametrize("step", [0, -1.2])
+def test_experiment_render_and_restore(tmp_path, monkeypatch, step):
+    monkeypatch.setattr(assets, "ROOT", tmp_path)
+    preset = "selected"
+    model = tmp_path / "训练记录" / assets.LOCAL_MODELS[preset]
+    index = model.with_name("voice.index")
+    model.parent.mkdir(parents=True)
+    for path in (model, index):
+        path.write_bytes(path.name.encode())
+    root = model.parent.parent
+    (root / "状态.json").write_text(json.dumps(dict(best=20, best_sha=assets.digest(model))), "utf8")
+    (root / "评估-20.json").write_text(json.dumps(dict(model_sha256=assets.digest(model),
+                                                        index_sha256=assets.digest(index))), "utf8")
+    song, backing = tmp_path / "导唱.wav", tmp_path / "伴奏.wav"
+    song.touch()
+    backing.touch()
+    # Exercise the historical mix without loading any installed audio plugins.
+    cli = command(str(song), "full", "0", 0, .52, False, backing=str(backing), voice=preset,
+                  formant=step, backing_mode="classic", mix_mode="classic")
+    args = args_for(cli[3:] + ["--device", "cpu", "--independent-stems", "--output", str(tmp_path)])
+    tone = (.1 * np.sin(2*np.pi*330*np.arange(audio.SR)/audio.SR)).astype("f")
+    stereo = np.column_stack([tone, tone])
+    plan = voice.pitch_plan(np.full(100, 330), np.ones(100), 0)
+    plan["index_rate"] = .52
+    monkeypatch.setattr(audio, "decode_guide", lambda *_: (stereo, np.zeros_like(stereo)))
+    monkeypatch.setattr(voice, "analyze", lambda *_: (None, None, [], plan))
+    monkeypatch.setattr(voice, "clean", lambda: None)
+    convert = Mock(return_value=tone)
+    monkeypatch.setattr(voice, "convert", convert)
+    shift = Mock(return_value=tone * .8)
+    ride = Mock(wraps=audio.ride_voice)
+    monkeypatch.setattr(formant, "shift_formants", shift)
+    monkeypatch.setattr(audio, "ride_voice", ride)
+    result = run(args)
+    assert convert.call_args.args[-2:] == (model, index)
+    if step:
+        shift.assert_called_once_with(tone, step, audio.SR)
+        assert ride.call_args.args[1] is shift.return_value
+    else:
+        shift.assert_not_called()
+    assert result.name.startswith("成品_高松灯_")
+    report = json.loads((result.parent / "处理记录.json").read_text("utf8"))
+    assert report["voice_preset"] == preset
+    assert report["backing_mode"] == report["mix_mode"] == "classic"
+    assert report["formant_semitones"] == step
+    assert report["model_sha256"] == assets.digest(model)
+    assert report["index_sha256"] == assets.digest(index)
+    app = Mock(process=None, selected=result.parent, takes={result.parent: report})
+    app.song.get.return_value = str(song)
+    Studio.apply_settings(app)
+    app.voice.set.assert_called_once_with(preset)
+    app.formant_steps.set.assert_called_once_with(round(step*10))
+    del report["formant_semitones"]
+    Studio.apply_settings(app)
+    app.formant_steps.set.assert_called_with(0)
+
+
+def test_desktop_separation_and_fullness(tmp_path, monkeypatch):
+    monkeypatch.setattr(v1_infer, "ROOT", tmp_path)
+    song, backing = tmp_path / "人声.wav", tmp_path / "伴奏.wav"
+    song.touch()
+    backing.touch()
+
+    def parse(quality, *, lead=False, rate=.52, **opts):
+        return args_for(command(str(song), quality, "5", 0, rate, lead, room=0, **opts)[3:])
+
+    full = parse("full")
+    assert (full.quality, full.lead, full.dereverb, full.room) == ("full", True, True, 0)
+    assert full.voice == "stage06" and full.fullness == "natural"
+    for lead in (False, True):
+        for dry in (False, True):
+            seven = parse("seven", lead=lead, dereverb=dry)
+            assert (seven.quality, seven.lead, seven.dereverb) == ("seven", lead, dry)
+    for mode in ("base", "dynamics", "source", "both"):
+        args = parse("full", voice="archPitch", fullness=mode)
+        assert args.fullness == mode and args.index_rate == .52
+    assert parse("full", voice="harmonic").fullness == "natural"
+    for mode in ("natural", "clean", "smooth"):
+        args = parse("seven", voice="harmonic", fullness=mode)
+        assert (args.voice, args.fullness, args.index_rate) == ("harmonic", mode, .52)
+    silk = parse("full", voice="silk")
+    assert (silk.voice, silk.fullness, silk.index_rate) == ("silk", "natural", .52)
+    for preset in ("harmonic", "silk", "archPitch", "stage06"):
+        with pytest.raises(ValueError, match="52%"):
+            parse("seven", voice=preset, rate=.62)
+    for preset, mode in (("archPitch", "rich"), ("harmonic", "base"), ("harmonic", "both"),
+                         ("harmonic", "rich"), ("silk", "clean"), ("silk", "smooth"), ("silk", "rich"),
+                         ("stage06", "base"), ("stage06", "smooth")):
+        with pytest.raises(ValueError, match="声音方案"):
+            parse("full", voice=preset, fullness=mode)
+    with pytest.raises(ValueError, match="连续音高"):
+        parse("full", fullness="source", voice="selected")
+    for retired in ("ensemble", "quick", "studio"):
+        with pytest.raises(ValueError, match="完整流程"):
+            parse(retired)
+    guide = parse("full", backing=str(backing), lead=True, dereverb=True)
+    assert guide.quality == "guide" and not (guide.lead or guide.dereverb)
+
+
+def test_desktop_stage06_has_one_mode_and_no_legacy_phrasing(tmp_path):
+    song = tmp_path / "song.wav"
+    song.touch()
+    argv = command(str(song), "full", 5, 0, .52, False, voice="stage06")
+    assert argv[argv.index("--voice")+1] == "stage06"
+    assert argv[argv.index("--index-rate")+1] == "0.52"
+    assert argv[argv.index("--fullness")+1] == "natural"
+    assert "--backing-mode" not in argv and "--mix-mode" not in argv
+    assert "--phrasing" not in argv
+    assert not args_for(argv[3:]).phrasing
+    assert args_for(argv[3:]).mix_mode == "whole"
+    assert args_for(argv[3:]+["--mix-mode", "fusion"]).mix_mode == "fusion"
+    assert args_for(argv[3:]).backing_mode == "parts"
+    assert args_for(argv[3:]+["--backing-mode","smart"]).backing_mode == "smart"
+
+
+@pytest.mark.parametrize("preset,mode,backing_mode,pitch", [
+    ("stage06","fusion","parts",0), ("stage06","auto","parts",0), ("stage06","fusion","parts",5),
+    ("stage06","fusion","smart",5), ("stage06","whole","parts",5), ("stage06","whole","parts",0),
+    ("stage06","whole","smart",5), ("stage14","whole","parts",7), ("stage15","whole","parts",7)])
+def test_render_routes_original_lead_to_h_and_k(tmp_path, monkeypatch, preset, mode, backing_mode, pitch):
+    import sys
+    from types import SimpleNamespace
+    import soundfile as sf
+    import cover, sing
+    from cover import backing, production, stage06_infer
+
+    song = tmp_path / "song.wav"
+    song.touch()
+    t = np.arange(audio.SR) / audio.SR
+    dry = (.13 * np.sin(2*np.pi*250*t)).astype("f")
+    guide = np.column_stack((dry, dry))
+    lead = .8 * guide
+    vocals = .9 * guide
+    music = np.full_like(guide, .05)
+    recording = lead + music
+    hz = np.full(100, 250.)
+    plan = voice.pitch_plan(hz, np.ones(100), pitch)
+    monkeypatch.setattr(sing, "local_voice", lambda *_: (song, song))
+    monkeypatch.setattr(sing, "architecture_preset", lambda *_: {"id": "E"})
+    monkeypatch.setattr(sing, "prepare_stems", lambda *_: (recording, vocals, lead, guide, {}, []))
+    monkeypatch.setattr(voice, "analyze", lambda *_: (None, hz, [], plan))
+    monkeypatch.setattr(voice, "clean", lambda: None)
+    monkeypatch.setattr(stage06_infer, "bundle", lambda *_: None)
+    monkeypatch.setattr(stage06_infer, "synthesize", lambda *a, **kw: dry)
+    monkeypatch.setattr(v1_infer, "resolve", lambda key: (song, song, {"id":key}))
+    synth = Mock(return_value=dry)
+    monkeypatch.setattr(v1_infer, "synthesize", synth)
+    inserts = dict(plugins=["mock"], fallbacks=[], compressor={"enabled": True})
+    result = (music + guide, guide, dry, music, dict(production=inserts, mix_gain_db=0))
+    renders = {k: Mock(return_value=result) for k in ("fusion", "whole", "auto")}
+    for k in ("fusion", "whole"):
+        monkeypatch.setitem(sys.modules, "cover."+k, SimpleNamespace(render=renders[k]))
+    monkeypatch.setattr(production, "render", renders["auto"])
+    def shift(src, steps, *, mode, device, report, progress):
+        np.testing.assert_allclose(src, music, atol=1e-7)
+        assert steps == pitch and mode == backing_mode and device == "cpu"
+        report.update(mode=mode, engine="bypass" if not steps else "mock", fallbacks=[])
+        if steps:
+            progress(1,1)
+        return src*2 if steps else src
+    parts, smart = Mock(side_effect=shift), Mock(side_effect=shift)
+    monkeypatch.setattr(cover,"parts",SimpleNamespace(transpose=parts),raising=False)
+    monkeypatch.setattr(backing,"transpose",smart)
+    args = args_for([str(song), "--voice", preset, "--device", "cpu", "--pitch", str(pitch),
+                     "--independent-stems", "--compress", "--output", str(tmp_path),
+                     *(["--literal-backing"] if pitch == 7 else []),
+                     *([] if backing_mode == "parts" else ["--backing-mode", backing_mode]),
+                     *([] if mode == "whole" else ["--mix-mode", mode])])
+    folder = run(args).parent
+    if preset == "stage06":
+        synth.assert_not_called()
+    else:
+        synth.assert_called_once()
+        values = synth.call_args.args
+        assert values[0] == preset and values[4]["architecture"] == {"id":preset}
+        assert values[4]["synthesis_seed"] == 2026 and values[5:7] == ("cpu", .52)
+        assert values[7] is guide and callable(values[8])
+    assert (parts.call_count,smart.call_count)==((1,0) if backing_mode=="parts" else (0,1))
+    for name, render in renders.items():
+        assert render.call_count == (1 if name == mode else 0)
+    values, options = renders[mode].call_args
+    assert values[0] is recording and values[2] is dry and values[3] is guide
+    np.testing.assert_allclose(values[1], music*2 if pitch else music, atol=1e-7)
+    if mode in ("fusion", "whole"):
+        assert options.pop("original_lead") is lead
+    assert options == {"mode": mode, "compress": True}
+    report = json.loads((folder/"处理记录.json").read_text("utf8"))
+    assert (report["voice_preset"], report["mix_mode"]) == (preset, mode)
+    assert report["backing_mode"] == report["backing_processing"]["mode"] == backing_mode
+    assert report["backing_processing"]["engine"] == ("mock" if pitch else "bypass")
+    assert report["production"] == inserts
+    assert report["compressor"] == inserts["compressor"]
+    np.testing.assert_array_equal(sf.read(folder/"07_混音用伴奏.wav")[0], music)
+
+
+def test_desktop_stage06_appears_only_after_acceptance(tmp_path, monkeypatch):
+    import gui
+    monkeypatch.setattr(gui, "ROOT", tmp_path)
+    monkeypatch.setattr(v1_infer, "ROOT", tmp_path)
+    monkeypatch.setattr(assets, "harmonic_preset", lambda: {})
+    monkeypatch.setattr(assets, "silk_preset", lambda: {})
+    verify = Mock(side_effect=ValueError("尚未通过验收"))
+    monkeypatch.setattr(assets, "stage06_preset", verify)
+    app = Mock(voice_buttons={key: Mock() for key in gui.OPTIONAL_VOICES})
+    app.model_choices.side_effect = lambda: Studio.model_choices(app)
+    app.sync.side_effect = app.model_choices
+    app.listing.get_children.return_value = ()
+    app.voice.get.return_value = "stage06"
+    Studio.refresh(app)
+    app.voice_buttons["stage06"].grid_remove.assert_called_once()
+    app.voice.set.assert_called_once_with("harmonic")
+    verify.side_effect = None
+    app.voice.get.return_value = "silk"
+    app.voice.set.reset_mock()
+    Studio.refresh(app)
+    app.voice_buttons["stage06"].grid.assert_called_once()
+    app.voice.set.assert_not_called()
+    assert app.default_voice == "stage06"
+    Studio.refresh(app, initial=True)
+    app.voice.set.assert_called_once_with("stage06")
+    assert not app.archive_open
+    app.voice_buttons["harmonic"].grid_remove.assert_called_once()
+    app.voice.get.return_value = "stage06"
+    Studio.toggle_archive(app)
+    assert app.archive_open
+    app.voice_buttons["silk"].grid.assert_called()
+    app.voice.get.return_value = "silk"
+    Studio.toggle_archive(app)
+    assert not app.archive_open
+    app.voice.set.assert_called_with("stage06")
+    app.voice_buttons["silk"].grid_remove.assert_called()
+    Studio.reset(app)
+    app.voice.set.assert_called_with("stage06")
+    app.fullness.set.assert_called_with("natural")
+    app.backing_mode.set.assert_called_with("parts")
+    app.mix_mode.set.assert_called_with("whole")
+    app.compress.set.assert_called_with(True)
+    app.lift.set.assert_called_with(True)
+    app.auto_guide.set.assert_called_with(True)
+    app.room.set.assert_called_with(16)
+
+
+def test_desktop_production_options_and_history(tmp_path):
+    import gui
+    song = tmp_path / "mix.wav"
+    song.touch()
+    for backing in ("parts", "smart", "classic"):
+        for mode in ("fusion", "whole", "auto", "native", "classic"):
+            argv = command(str(song), "full", 5, 0, .52, False, voice="stage06",
+                           backing_mode=backing, mix_mode=mode, compress=True, lift=True, auto_guide=True)
+            assert argv.count("--lift") == argv.count("--auto-guide") == 1
+            assert argv[argv.index("--backing-mode")+1] == backing
+            assert argv[argv.index("--mix-mode")+1] == mode
+            assert argv.count("--compress") == 1
+    for changes in ({"backing_mode": "native"}, {"mix_mode": "smart"}, {"mix_mode": []}):
+        with pytest.raises(ValueError, match="伴奏移调"):
+            command(str(song), "full", 5, 0, .52, False, **changes)
+    info = dict(backing_mode="smart", mix_mode="auto",
+                production={"plugins": ["Pro-DS", "Pro-C 2"], "fallbacks": ["混响已改用内置处理"]})
+    assert gui.production_note(info) == "保留鼓点 · C 基准混音 · Pro-DS · Pro-C 2 · 混响已改用内置处理"
+    info["mix_mode"] = "fusion"
+    assert gui.production_note(info).startswith("保留鼓点 · H 人声融合")
+    info["backing_mode"] = "parts"
+    assert gui.production_note(info).startswith("J 分声部升调 · H 人声融合")
+    assert gui.production_note(dict(info, backing_semitones=0)).startswith("伴奏原调 · H 人声融合")
+    assert gui.production_note(dict(info, mix_mode="whole")).startswith("J 分声部升调 · K 整曲融合")
+    assert gui.saved_modes({"mix_mode": ["native"]}) == ("classic", "classic")
+
+
+def test_restore_old_and_new_separation_settings(monkeypatch):
+    info = dict(input="song.wav", voice_preset="selected", requested_pitch=5, voice_semitones=5,
+                quality="ensemble", index_rate=.61, room=.145, vocal_gain_db=0, lead_only=True)
+    app = Mock(process=None, selected="take", takes={"take": info})
+    app.song.get.return_value = "other.wav"
+    Studio.apply_settings(app)
+    app.fullness.set.assert_called_with("base")
+    app.quality.set.assert_called_with("full")
+    app.lead.set.assert_called_with(True)
+    app.dereverb.set.assert_called_with(True)
+    app.index_percent.set.assert_called_with(61)
+    app.backing_mode.set.assert_called_with("classic")
+    app.mix_mode.set.assert_called_with("classic")
+    app.compress.set.assert_called_with(False)
+    for mode in ("fusion", "whole", "auto"):
+        info.update(mix_mode=mode)
+        Studio.apply_settings(app)
+        app.mix_mode.set.assert_called_with(mode)
+    for backing in ("parts", "smart"):
+        info.update(mix_mode="fusion", backing_mode=backing)
+        Studio.apply_settings(app)
+        app.backing_mode.set.assert_called_with(backing)
+        app.mix_mode.set.assert_called_with("fusion")
+    info.update(quality="seven", voice_preset="archPitch", fullness="both", lead_only=False, dereverb=True,
+                backing_mode="smart", mix_mode="native", compress=True)
+    Studio.apply_settings(app)
+    app.backing_mode.set.assert_called_with("smart")
+    app.mix_mode.set.assert_called_with("native")
+    app.compress.set.assert_called_with(True)
+    app.fullness.set.assert_called_with("both")
+    app.quality.set.assert_called_with("seven")
+    app.lead.set.assert_called_with(False)
+    app.dereverb.set.assert_called_with(True)
+    info.update(quality="full", dereverb=False)
+    Studio.apply_settings(app)
+    app.quality.set.assert_called_with("full")
+    app.lead.set.assert_called_with(True)
+    app.dereverb.set.assert_called_with(True)
+    monkeypatch.setattr(assets, "harmonic_preset", lambda: {})
+    info.update(voice_preset="harmonic", fullness="rich")
+    Studio.apply_settings(app)
+    app.voice.set.assert_called_with("harmonic")
+    app.fullness.set.assert_called_with("natural")
+    assert "A 原自然" in app.set_progress.call_args.args[1]
+    for mode in ("clean", "smooth"):
+        info.update(fullness=mode)
+        Studio.apply_settings(app)
+        app.fullness.set.assert_called_with(mode)
+    info.pop("fullness")
+    Studio.apply_settings(app)
+    app.fullness.set.assert_called_with("natural")
+    monkeypatch.setattr(assets, "silk_preset", lambda: {})
+    info.update(voice_preset="silk", fullness="natural")
+    Studio.apply_settings(app)
+    app.voice.set.assert_called_with("silk")
+    app.fullness.set.assert_called_with("natural")
+    info.update(voice_preset="stage06", fullness="smooth")
+    stage = Mock(side_effect=ValueError("验收未完成"))
+    monkeypatch.setattr(assets, "stage06_preset", stage)
+    app.voice.set.reset_mock()
+    Studio.apply_settings(app)
+    app.voice.set.assert_not_called()
+    stage.side_effect = None
+    Studio.apply_settings(app)
+    app.voice.set.assert_called_once_with("stage06")
+    app.fullness.set.assert_called_with("natural")
+
+
+def test_share_only_exact_stems(tmp_path):
+    report = {"input_sha256": "example", "samples_per_channel": 2048}
+    a, b = tmp_path / "old", tmp_path / "new"
+    x = np.random.default_rng(10).normal(0, .1, (2048, 2)).astype("f")
+    for folder in (a, b):
+        folder.mkdir()
+        (folder/"处理记录.json").write_text(json.dumps(report), "utf8")
+        for name in STEMS:
+            audio.save(folder/name, x)
+    x[100, 0] += .001
+    audio.save(b/STEMS[1], x)
+    with (b/STEMS[0]).open("r+b") as f:
+        f.seek(60)
+        f.write(b"\0"*4)
+    assert same_stem(a/STEMS[0], b/STEMS[0])
+    assert not same_stem(a/STEMS[1], b/STEMS[1])
+    assert not share_stems(b, dict(report, input_sha256="different"))
+    probe = tmp_path / "link"
+    try:
+        os.link(a/STEMS[0], probe)
+    except OSError:
+        assert not share_stems(b, report)
+        assert (b/STEMS[0]).is_file() and not (a/STEMS[0]).samefile(b/STEMS[0])
+        return
+    probe.unlink()
+    assert share_stems(b, report) == [STEMS[0]]
+    assert (a/STEMS[0]).samefile(b/STEMS[0])
+    assert not (a/STEMS[1]).samefile(b/STEMS[1])
+    assert not share_stems(a, report)
+    (a/STEMS[0]).unlink()
+    assert (b/STEMS[0]).is_file()

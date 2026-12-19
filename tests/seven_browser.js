@@ -1,0 +1,145 @@
+// Run against the test fixture, or manually with a local seven_listen URL.
+const {chromium} = require("playwright");
+const assert = require("node:assert/strict");
+
+(async () => {
+  const url = process.argv[2];
+  assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+  const browser = await chromium.launch({headless:true, chromiumSandbox:true,
+    executablePath: process.env.ARCH_BROWSER, args:["--disable-gpu", "--mute-audio", "--disable-background-networking"]});
+  try {
+    const page = await browser.newPage({viewport:{width:1280,height:850}});
+    page.setDefaultTimeout(30000);
+    const errors = [], wav = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("request", r => {if (r.url().endsWith(".wav")) wav.push(r.url())});
+    await page.addInitScript(() => {
+      const start = AudioBufferSourceNode.prototype.start;
+      window.starts = [];
+      AudioBufferSourceNode.prototype.start = function(...args) {
+        starts.push(args);
+        return start.apply(this, args);
+      };
+      Math.random = () => .1;
+    });
+    const key = k => page.keyboard.press(k);
+    const now = async () => page.textContent("#now");
+    const seek = async () => Number(await page.inputValue("#seek"));
+    const starts = () => page.evaluate(() => window.starts);
+    const passed = t => page.waitForFunction(min => Number(document.querySelector("#seek").value) > min, t);
+    const ready = () => page.waitForSelector('#workspace[aria-busy="false"] #play:enabled');
+    await page.goto(url + "?at=3&end=4.5");
+    await ready();
+    assert.deepEqual(wav, [url + "audio/0/E_mix.wav", url + "audio/0/F_mix.wav"]);
+    assert.equal(await seek(), 3);
+    assert.equal(await page.textContent("#title"), "浪漫血液");
+    if (process.env.SEVEN_PREVIEW) await page.screenshot({path:process.env.SEVEN_PREVIEW, fullPage:true});
+    await page.click("#play");
+    await passed(3.1);
+    await key("x");
+    assert.match(await now(), /F/);
+    await key("1");
+    assert.match(await now(), /E/);
+    await page.click("#blind");
+    assert.equal(await now(), "版本 1");
+    await key("e");
+    assert.equal(await now(), "版本 1");
+    await key("2");
+    assert.equal(await now(), "版本 2");
+    await page.click("#prefer");
+    await page.click("#blind");
+    assert.match(await now(), /E.*盲听 2/);
+    assert.match(await page.textContent("#choice"), /已选.*E/);
+    const times = await starts();
+    assert.equal(times.length, 2);
+    assert.deepEqual(times[0], times[1]);
+    await passed(4);
+    await page.waitForFunction(() => Number(document.querySelector("#seek").value) < 3.5);
+    assert.ok((await seek()) >= 3);
+    await key("Escape");
+    const box = await page.locator("#seek").boundingBox();
+    await page.mouse.click(box.x + box.width * .55, box.y + box.height / 2);
+    const midpoint = Number(await page.getAttribute("#seek", "max")) / 2;
+    await passed(midpoint);
+    await key("Space");
+    await page.fill("#stamp", "0:06.5");
+    await key("Enter");
+    assert.equal(await seek(), 6.5);
+    await page.click("#near");
+    assert.equal(await seek(), 2.5);
+    assert.equal(await page.getAttribute("#loop", "aria-pressed"), "true");
+    await key("Escape");
+    await key("[");
+    await key("ArrowRight");
+    await key("]");
+    assert.equal(await seek(), 2.5);
+    assert.match(await page.textContent("#rangeStatus"), /00:02.5.*00:07.5/);
+    assert.equal(wav.length, 2);
+    for (const width of [960, 810, 390, 320]) {
+      await page.setViewportSize({width, height:800});
+      assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth), String(width));
+    }
+    await page.setViewportSize({width:1280,height:850});
+    const duration = Number(await page.getAttribute("#seek", "max"));
+    await key("d");
+    await ready();
+    assert.equal(await seek(), 2.5);
+    assert.match(await page.textContent("#rangeStatus"), /00:02.5.*00:07.5/);
+    assert.match(await page.textContent("#voteTitle"), /干声/);
+    assert.doesNotMatch(await page.textContent("#choice"), /已选/);
+    assert.deepEqual(wav.slice(2), [url+"audio/0/E_dry.wav", url+"audio/0/F_dry.wav"]);
+    await page.click("#tie");
+    await key("Escape");
+    await page.click("#play");
+    await passed(2.65);
+    await key("m");
+    await ready();
+    assert.equal(await page.getAttribute("#play", "aria-label"), "暂停");
+    assert.match(await page.textContent("#choice"), /已选.*E/);
+    await passed(2.8);
+    await key("Space");
+    // A decode completing after a newer song/track pair must not win.
+    await page.evaluate(() => {
+      const p = OfflineAudioContext.prototype, original = p.decodeAudioData;
+      p.decodeAudioData = async function(...args) {
+        p.decodeAudioData = original;
+        const result = await original.apply(this,args);
+        await new Promise(resolve => { window.release = resolve; });
+        return result;
+      };
+    });
+    await key("d");
+    await page.waitForFunction(() => typeof window.release === "function");
+    await page.click('[data-song="1"]');
+    await ready();
+    await page.evaluate(() => window.release());
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await seek(), 0);
+    assert.equal(await page.textContent("#title"), "黑色幽默");
+    assert.deepEqual(wav.slice(-2), [url+"audio/1/E_dry.wav", url+"audio/1/F_dry.wav"]);
+    assert.match(await page.textContent("#voteTitle"), /干声/);
+    assert.doesNotMatch(await page.textContent("#choice"), /已选/);
+    await page.route("**/audio/1/F_mix.wav", route => route.fulfill({status:404}), {times:1});
+    await key("m");
+    await page.waitForSelector("#retry:visible");
+    assert.ok(await page.isDisabled("#play"));
+    await page.click("#retry");
+    await ready();
+    assert.match(await page.textContent("#voteTitle"), /混音/);
+    await page.goto(url+"?song=0&track=dry&at=3.5");
+    await ready();
+    assert.match(await page.textContent("#choice"), /听不出差别/);
+    assert.equal(await seek(),3.5);
+    await page.goto(url + "?at=" + (duration - .8));
+    await ready();
+    assert.match(await page.textContent("#choice"), /已选.*E/);
+    assert.equal(await page.getAttribute("#loop", "aria-pressed"), "false");
+    await page.click("#play");
+    await passed(duration - .2);
+    await page.waitForSelector('#play[aria-label="播放"]');
+    await page.click("#play");
+    await passed(.05);
+    assert.ok((await seek()) < 1);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

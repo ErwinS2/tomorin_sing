@@ -1,0 +1,54 @@
+/* Additional controls for the four-voice trial, sharing the stem player theme. */
+.wrap { max-width: 1190px }
+main { padding-block: 20px }
+.layout { gap: 16px }
+.deck { display: flex; flex-direction: column; padding-block: 22px 17px }
+.shelf, .vote { padding: 18px 20px }
+#songs { margin-top: 10px }
+#songs button { padding-block: 8px }
+#versions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px }
+#versions button { gap: 8px; min-height: 58px }
+#versions strong { font-size: 19px; white-space: nowrap }
+.tracks { margin-top: 18px }
+.transport { margin-top: 9px }
+.wavebox { height: clamp(74px, 11vh, 110px); flex: 1 0 auto }
+.range { margin-top: 13px; padding-top: 12px }
+.room {
+  border-top: 1px solid #d6edf423; padding-top: 12px; margin-top: 12px;
+  color: #bed4db; font-size: 13px;
+}
+.room > div { display: flex; gap: 14px; align-items: center }
+.room input { margin: 0; flex: 1; height: 26px; accent-color: var(--mint) }
+.room output { color: var(--mint); font-weight: 650; min-width: 3em; text-align: right }
+.room button { border: 1px solid #ceeaff33; padding: 5px 10px; background: #cbefff0c }
+.room small { display: block; margin-top: 6px; font-size: 12px; color: #a5c2ca }
+.source { font-size: 13px; color: var(--sub); margin-top: 18px; text-align: center }
+#spots button[aria-pressed=true] { color: white; background: var(--teal) }
+footer { margin-top: 12px }
+@media (max-width: 1030px) {
+  #versions button { flex-direction: column; gap: 5px; font-size: 13px }
+  #versions strong { font-size: 17px }
+}
+@media (max-width: 800px) {
+  .shelf { padding: 6px }
+  #songs { margin: 0 }
+  #songs button { padding-block: 6px }
+  .deck { padding: 16px }
+  .advice { order: 2 }
+  .room > div { gap: 9px }
+  .source { font-size: 12px; line-height: 1.8; text-align: left }
+}
+@media (max-width: 540px) {
+  #versions { gap: 5px }
+  #versions button { padding: 7px 2px; gap: 5px; font-size: 12px; min-height: 56px }
+  #versions strong { font-size: 16px }
+  #songs button { gap: 5px; padding: 6px 9px }
+  .room button { font-size: 12px; padding: 4px 6px }
+  .room > div { gap: 6px }
+  #amount { min-width: 2.5em }
+  .source { margin-top: 12px }
+}
+@media (max-width: 365px) {
+  #versions { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  #versions button { min-height: 43px; flex-direction: row }
+}

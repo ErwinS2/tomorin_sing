@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小灯爱唱歌v1 · 本地翻唱工作室</title>
+<link rel="icon" href="/lamp.svg"><link rel="stylesheet" href="/studio.css">
+<script src="/app.js" defer></script>
+<script src="/archive.js" defer></script>
+</head>
+<body>
+<header><div class="bar wrap">
+  <div class="brand"><img src="/lamp.svg" alt="">小灯爱唱歌v1</div>
+  <nav id="nav" aria-label="工作区">
+   <button data-page="home" class="on" aria-current="page"><span data-icon="mixer"></span>翻唱工作室</button>
+   <a href="/listen/"><span data-icon="phones"></span>模型盲听</a>
+   <button data-page="archive"><span data-icon="box"></span>音频归档</button>
+   <button data-page="materials"><span data-icon="folder"></span>素材库</button>
+   <button data-page="train"><span data-icon="layers"></span>模型训练</button>
+  </nav>
+  <div class="status" title="本机音频引擎"><i></i><span id="device">本地引擎</span></div>
+  <button class="icon" id="help" title="使用说明" aria-label="使用说明" data-icon="help"></button>
+  <button class="icon" id="quit" title="关闭本地服务" aria-label="关闭本地服务" data-icon="power"></button>
+</div></header>
+<main class="wrap">
+<section id="job" hidden><div class="line"><b id="jobTitle"></b><span id="jobPct"></span><span class="space" id="jobMsg"></span><button id="logs">日志</button><button id="cancel">停止</button></div><progress id="progress" value="0" max="100"></progress></section>
+<section id="home" class="columns">
+ <div class="column">
+  <section class="deck" id="dropzone">
+    <div class="scene" aria-hidden="true"></div>
+    <div class="line decktop">
+      <div class="eyebrow"><span class="meters" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="playerState">歌曲试听</span></div>
+      <button id="browse" class="ghost"><span data-icon="plus"></span>导入歌曲</button>
+      <button class="ghost" id="download" title="下载当前音轨" aria-label="下载当前音轨"><span data-icon="save"></span></button>
+      <input type="file" id="localSong" accept="audio/*,.flac,.m4a,.wav,.mp3" hidden>
+    </div>
+    <div class="songline">
+      <div class="songtext"><div class="title"><h1 id="songName">选择歌曲</h1><span data-icon="down"></span><select id="song" aria-label="选择输入歌曲"></select></div>
+       <div id="songMeta" class="caption"></div></div>
+    </div>
+    <div class="deckrow"><div class="tracktabs" id="stems"></div></div>
+    <div class="wavebox"><canvas id="wave" role="slider" tabindex="0" aria-label="播放位置" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas><span id="waveMsg">正在绘制波形</span></div>
+    <div class="line times"><time id="elapsed">00:00</time><span id="trackName"></span><time id="total">00:00</time></div>
+    <div class="transport">
+      <div class="side"><button class="icon" data-icon="loop" id="loop" title="循环播放" aria-label="循环播放"></button><button class="speed" id="speed" title="播放速度">1.0×</button></div>
+      <div class="center"><button id="rewind" class="icon" data-icon="back" aria-label="后退五秒" title="后退 5 秒"></button><button id="play" aria-label="播放" data-icon="play"></button><button id="forward" class="icon" data-icon="forward" aria-label="前进五秒" title="前进 5 秒"></button></div>
+      <div class="side volume"><button class="icon" id="mute" data-icon="volume" title="静音" aria-label="静音"></button><input type="range" id="volume" aria-label="音量" min="0" max="100" value="72"></div>
+    </div>
+    <audio id="audio" preload="metadata"></audio>
+  </section>
+  <section class="card duel">
+   <div class="line"><h2><span data-icon="phones"></span>模型盲听</h2><span class="tag" title="E 咬字与共鸣 · TogetsuDo 经典">E / 网络原版</span><div class="space"></div>
+   <span class="small">+7 半音 · 整曲等响</span></div>
+   <div class="albums">
+     <a class="album" href="/listen/?song=0&amp;track=mix" aria-label="盲听浪漫血液">
+       <img src="/romance.svg" alt=""><span><strong>浪漫血液</strong><small>林俊杰</small></span><span data-icon="arrow"></span>
+     </a>
+     <a class="album" href="/listen/?song=1&amp;track=mix" aria-label="盲听黑色幽默">
+       <img src="/nocturne.svg" alt=""><span><strong>黑色幽默</strong><small>周杰伦</small></span><span data-icon="arrow"></span>
+     </a>
+   </div>
+  </section>
+  <section class="card versions">
+   <div class="line"><h2><span data-icon="list"></span>翻唱作品</h2><span class="badge" id="count">0</span><div class="space"></div><button class="quiet" id="refresh" title="刷新列表"><span data-icon="refresh"></span>刷新</button></div>
+   <div class="toolbar"><div class="seg" id="kind"><button data-kind="related" class="on">当前歌曲</button><button data-kind="all">全部作品</button><button data-kind="history">历史版本</button></div>
+    <label class="sync"><input id="sync" type="checkbox" checked>同步进度</label>
+   </div>
+   <div class="rows" id="history"></div>
+   <div id="productionNote" class="small" hidden></div>
+   <details id="handoff"><summary>外部精修 · Melodyne / FL Studio</summary>
+    <p>从当前试听版本导出。Melodyne 使用原调人声，FL Studio 使用已移调的成品分轨。</p>
+    <div class="two"><button id="editGuide">导出导唱与伴奏</button><button id="openGuide">用 Melodyne 打开</button></div>
+    <button class="wide" id="returnGuide">导入修好的人声并配对伴奏</button>
+    <input id="revised" type="file" accept="audio/*,.wav,.flac" hidden>
+    <button class="wide" id="exportFl">导出 FL Studio 三轨</button>
+   </details>
+  </section>
+ </div>
+ <section class="card editor">
+   <div class="line"><h2><span data-icon="sliders"></span>翻唱设置</h2><div class="space"></div><button class="quiet" id="reset"><span data-icon="reset"></span>重置</button></div>
+   <div class="section">
+    <div class="pair"><span class="label">声音模型</span><span id="rateNote" class="small">索引率 52%</span></div>
+    <div class="voiceselect"><span class="avatar" data-icon="mic"></span><b id="voiceLabel"></b>
+      <button type="button" class="quiet" id="modelArchive" aria-expanded="false" aria-controls="voiceShelf" hidden>模型归档</button>
+    </div>
+    <div id="voiceShelf" hidden>
+      <select id="voice" size="6" aria-label="当前及归档模型"></select>
+      <div class="small">仅列出可用于翻唱的模型。完整清单见项目内的「模型归档」文件夹。</div>
+    </div>
+    <label class="label" for="fullness" id="fullnessLabel" hidden>声音方案</label>
+    <select id="fullness" disabled hidden>
+      <option value="natural">A 原自然</option>
+      <option value="clean">B 周期与噪声</option>
+      <option value="smooth">C 谐波与清浊</option>
+    </select>
+    <label class="label" for="quality">人声分离</label>
+    <select id="quality">
+      <option value="full" selected>完整流程 · 七模型 / 主唱 / 去混响</option>
+      <option value="seven">Ugamii 七模型 · 自选后续步骤</option>
+      <option value="guide">已有导唱和伴奏</option>
+    </select>
+    <div id="sepSwitches" class="fx">
+      <label title="只转换主唱，原和声保留在伴奏中"><input id="lead" type="checkbox" checked disabled>保留原和声</label>
+      <label title="去除导唱中的混响，成品混响可单独调整"><input id="dereverb" type="checkbox" checked disabled>去原混响</label>
+    </div>
+    <div id="stemStatus" class="caption" aria-live="polite"></div>
+    <div id="guideOptions" hidden><label class="label" for="backing">配套伴奏</label><select id="backing"></select></div>
+   </div>
+   <div class="section sound">
+    <div class="pair"><b>人声音高</b><span class="small" id="backKey"></span></div>
+    <div class="seg pitch" id="pitches"><button data-key="5">+5 半音</button><button data-key="0">原调</button><button data-key="auto">自动</button><button data-key="manual">手动</button></div>
+    <div id="pitchHint" role="status" hidden></div>
+    <div id="manualWrap" hidden></div>
+    <div class="two productionModes">
+     <label>伴奏移调
+      <select id="backingMode" aria-describedby="mixHint" title="伴奏移调和混音方式可独立选择。原调时跳过移调。">
+       <option value="parts" selected>J 分声部升调</option>
+       <option value="smart">保留鼓点 · H 基准</option>
+       <option value="classic">整体移调</option>
+      </select>
+     </label>
+     <label>混音方式
+      <select id="mixMode" aria-describedby="mixHint">
+       <option value="whole" selected>K 整曲融合</option>
+       <option value="fusion">H 人声融合</option>
+       <option value="auto">C 基准混音</option>
+       <option value="native">内置自适应</option>
+       <option value="classic">原流程</option>
+      </select>
+     </label>
+    </div>
+    <div id="mixHint" class="small" hidden>优先使用本机插件调整人声与伴奏的音量和空间感。</div>
+    <div id="sliders"></div>
+    <div class="fx effects"><label title="变声前检查低频干扰、停顿和过轻的乐句，保留原始分轨"><input id="autoGuide" type="checkbox" checked> 优化导唱</label><label><input id="lift" type="checkbox"> 弱唱补偿</label><label><input id="compress" type="checkbox"> 轻压缩</label></div>
+   </div>
+   <details id="advanced"><summary>处理范围与纯伴奏段</summary>
+    <label class="small"><input type="checkbox" id="clip">仅处理指定片段</label>
+    <div class="two"><label>开始秒数<input id="start" type="number" value="0" min="0" step="any"></label><label>片段时长（秒）<input id="duration" type="number" value="20" min="1" step="any"></label></div>
+    <button class="quiet" id="current">从播放位置开始</button>
+    <label id="ranges">纯伴奏段（相对所选片段，秒）<input id="sections" type="text" placeholder="例如 0-15, 95-108"></label>
+   </details>
+   <div class="generateBlock"><div class="actions"><button id="sample"><span data-icon="phones"></span>试听 20 秒</button><button class="primary" id="generate"><span data-icon="spark"></span>开始翻唱</button></div>
+   <div class="footnote" id="scope">本机处理 · 44.1 kHz / 24 bit WAV</div></div>
+ </section>
+</section>
+
+<section id="archive" hidden>
+ <section class="card shelf">
+   <div class="line archiveHeading"><h2><span data-icon="box"></span>音频归档</h2><span class="badge" id="archiveCount"></span>
+    <div class="archiveLinks">
+     <a class="oldLink" href="/listen07/">E / F 整曲盲听<span data-icon="arrow"></span></a>
+     <a class="oldLink" href="/compare">历史四模型盲听<span data-icon="arrow"></span></a>
+    </div>
+   </div>
+   <div class="archive-tools">
+    <label class="search"><span data-icon="search"></span><input type="search" id="archiveSearch" placeholder="搜索歌名、歌手、版本或分轨" aria-label="搜索归档音频"></label>
+    <select id="archiveGroup" aria-label="筛选归档分组"><option value="">全部分组</option></select>
+    <button id="archiveReset"><span data-icon="reset"></span>重置</button>
+   </div>
+   <div class="line" id="archiveBar"><span id="archiveMatches" role="status"></span><div class="space"></div>
+    <button class="quiet" id="prevPage">上一页</button><span id="archivePage"></span><button class="quiet" id="nextPage">下一页</button>
+   </div>
+   <div id="archiveList" class="rows"></div>
+ </section>
+ <aside class="card shelfPlayer">
+  <div class="sleeve"><img src="/nocturne.svg" alt="" id="archiveArt"></div>
+  <div class="inset">
+   <h2 id="archiveName">选择一首历史作品</h2>
+   <div class="small" id="archiveDetail"></div>
+   <audio id="archiveAudio" controls preload="none" aria-label="历史音频播放"></audio>
+   <div id="archiveChapters" role="group" aria-label="合辑分段"></div>
+   <div class="actions"><button id="archivePrev"><span data-icon="prev"></span>上一首</button><button id="archiveNext">下一首<span data-icon="next"></span></button></div>
+   <a id="archiveDownload" class="wide" hidden download><span data-icon="save"></span>下载原文件</a>
+   <div id="archiveOrigin" class="small"></div>
+  </div>
+ </aside>
+</section>
+<section id="materials" hidden class="columns">
+ <div class="card library">
+   <div class="line"><h2>候选音轨</h2><span id="candidateCount" class="badge"></span><div class="space"></div><button class="quiet" id="clearSelection">清空选择</button></div>
+   <input type="search" id="filter" placeholder="搜索曲目、投稿名或 BV 号" aria-label="搜索候选">
+   <audio id="materialAudio" controls preload="none"></audio>
+   <div id="previewName" class="small">点击试听后，可选择合适的训练素材。</div>
+   <div class="list" id="candidates"></div>
+ </div>
+ <div class="column">
+  <div class="card padded">
+   <h2>导入素材</h2>
+   <textarea rows="3" placeholder="粘贴 B 站公开链接或 BV 号，每行一条" id="videos" aria-label="B 站视频地址"></textarea>
+   <div class="actions"><button id="importLocal">本地音频</button><button id="importBili" class="primary">导入公开音轨</button></div>
+   <input type="file" hidden id="candidateFile" accept="audio/*,.m4a,.wav,.flac,.mp3" multiple>
+   <p>只下载可公开访问的音轨。加入训练前请确认使用许可。</p>
+  </div>
+  <div class="card padded">
+   <div class="line"><h2>准备训练集</h2><span class="badge" id="selectedCount"></span></div>
+   <label class="label" for="origin">本批声源类型</label><select id="origin"><option value="真人">真人演唱</option><option value="AI">AI 翻唱</option></select>
+   <label class="check"><input id="split" type="checkbox" checked>先分离伴奏，再提取人声特征</label>
+   <p>纯人声可以关闭分离。自动检查音高跳变、立体声残留和有声时长，合格片段会建成一套新数据。</p>
+   <button class="primary wide" id="prepare">筛选并提取特征</button>
+  </div>
+ </div>
+</section>
+<section id="train" class="columns" hidden>
+ <section class="card padded" id="longrun" hidden>
+   <div class="line"><h2>联合精训</h2><div class="space"></div><b id="longPct"></b></div>
+   <p id="longDetails"></p><progress id="longProgress" max="100" value="0"></progress>
+   <p id="longBest"></p>
+   <small>《茜》原调 G4 以上，音高偏差不超过 50 音分的帧占比，漏检计入分母。音色和咬字请听同句对照。</small>
+ </section>
+ <div class="column"><div class="card padded">
+  <div class="line"><h2>训练集</h2><div class="space"></div><select id="dataset" aria-label="选择训练集"></select></div>
+  <div id="stats" class="stats"></div>
+  <audio id="sourceAudio" controls hidden preload="none" aria-label="高音增补片段"></audio>
+  <div class="list" id="sources"></div></div>
+  <div class="card padded"><h2>循环训练记录</h2><div id="runs"></div></div>
+ </div>
+ <div class="card padded">
+  <h2>循环训练</h2>
+  <label for="parent" class="label">起始模型</label><select id="parent"></select>
+  <label for="learningRate" class="label">初始学习率</label>
+  <select id="learningRate">
+   <option value="0.00002">0.00002 · 低学习率微调</option>
+   <option value="0.00001">0.00001 · 小幅调整</option>
+   <option value="0.00005">0.00005 · 中等</option>
+   <option value="0.0001">0.0001 · 原训练设置</option>
+  </select>
+  <label for="segmentPolicy" class="label">训练取段</label>
+  <select id="segmentPolicy">
+   <option value="uniform">均匀随机</option>
+   <option value="high">增加持续高音的抽样机会</option>
+  </select>
+  <div class="two"><label>每次训练轮数<input id="epochs" type="number" min="1" max="20" value="2"></label><label>循环次数<input id="rounds" type="number" min="1" max="10" value="2"></label></div>
+  <div class="summary" id="estimate"></div>
+  <p>每次循环会保存独立权重，并用《茜》检查高音。完成后可在翻唱工作室选择新模型。任务运行期间请保持电脑开启。</p>
+  <button class="primary wide" id="trainButton">开始循环训练</button>
+ </div>
+</section>
+</main>
+<div id="notice" hidden role="status"></div>
+<dialog id="dialog"><div class="line"><h2 id="dialogTitle"></h2><div class="space"></div><button class="icon" data-icon="close" id="close" aria-label="关闭"></button></div><div id="dialogBody"></div><button class="primary wide" hidden id="confirm"></button></dialog>
+</body></html>

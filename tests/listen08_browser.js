@@ -1,0 +1,144 @@
+// Same-origin blind session test. Also runs against the two full-length songs.
+const {chromium}=require("playwright");
+const assert=require("node:assert/strict");
+
+(async()=>{
+  const url=process.argv[2];
+  assert.match(url,/^http:\/\/127\.0\.0\.1:\d+\/listen(?:07)?\/$/);
+  const path=new URL(url).pathname;
+  const current=path==="/listen/";
+  const other=current?"C":"F", name=id=>id==="C"?"经典":id;
+  const browser=await chromium.launch({headless:true,chromiumSandbox:true,
+    executablePath:process.env.ARCH_BROWSER,args:["--mute-audio","--disable-gpu","--disable-background-networking"]});
+  try {
+    const page=await browser.newPage({viewport:{width:1260,height:840}});
+    const wav=[],errors=[],reveals=[];
+    page.on("pageerror",err=>errors.push(err.message));
+    page.on("request",r=>{if(r.url().endsWith(".wav"))wav.push(r.url())});
+    page.on("response",r=>{if(r.url().endsWith("/api"+path+"reveal"))reveals.push(r.json())});
+    await page.addInitScript(()=>{
+      const start=AudioBufferSourceNode.prototype.start;
+      window.starts=[];
+      AudioBufferSourceNode.prototype.start=function(...args) {
+        window.starts.push(args);
+        return start.apply(this,args);
+      };
+      Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>{window.copied=text}}});
+    });
+    const ready=()=>page.waitForSelector('#workspace[aria-busy="false"] #play:enabled');
+    const now=()=>page.textContent("#now");
+    const choice=()=>page.textContent("#choice");
+    const starts=()=>page.evaluate(()=>window.starts);
+    if(current) {
+      // A still-running prior server must never be able to label its F as classic.
+      await page.route("**/api/about", r=>r.fulfill({json:{studio08:true}}),{times:1});
+      await page.goto(url);
+      await page.waitForSelector("#retry:visible");
+      assert.match(await page.textContent("#loading"),/旧版工作室/);
+      assert.equal(wav.length,0);
+    }
+    await page.goto(url+"?song=1&track=dry&at=2.1&end=7.1");
+    await ready();
+    assert.equal(await page.textContent("#title"),"黑色幽默");
+    assert.equal(await page.getAttribute(".heading img.cover","src"),"/nocturne.svg");
+    assert.equal(await now(),"版本 1");
+    assert.equal(reveals.length,0);
+    assert.equal(await page.getAttribute("#studioHome","href"),current?"/":"/#archive");
+    assert(await page.isVisible("#studioHome"));
+    assert.equal(wav.length,2);
+    const base=wav[0].slice(0,-"1_dry.wav".length);
+    assert(base.startsWith(url+"trial/"));
+    assert.match(base,/\/trial\/[a-f0-9]{32}\/$/);
+    assert.deepEqual(wav,[base+"1_dry.wav",base+"2_dry.wav"]);
+    const disclosed=/E · |F · |原版基准|实验候选|TogetsuDo|经典|咬字与共鸣/;
+    assert.doesNotMatch(await page.locator("body").innerText(),disclosed);
+    await page.keyboard.press(other.toLowerCase());
+    assert.equal(await now(),"版本 1");
+    await page.keyboard.press("x");
+    assert.equal(await now(),"版本 2");
+    await page.click("#prefer");
+    await page.click("#copy");
+    const copied=await page.evaluate(()=>window.copied);
+    assert(copied.startsWith(url+"?"));
+    const params=new URL(copied).searchParams;
+    assert.equal(params.get("track"),"dry");
+    assert.equal(params.get("song"),"1");
+    assert.equal(+params.get("at"),2.1);
+    assert.equal(+params.get("end"),7.1);
+    assert(!params.has("token"));
+    await page.keyboard.press("m");
+    await ready();
+    assert.equal(await now(),"版本 2");
+    assert.doesNotMatch(await choice(),/已选/);
+    assert.deepEqual(wav.slice(2),[base+"1_mix.wav",base+"2_mix.wav"]);
+    await page.click("#tie");
+    await page.click('[data-song="0"]');
+    await ready();
+    assert.equal(await page.textContent("#title"),"浪漫血液");
+    assert.equal(await page.getAttribute(".heading img.cover","src"),"/romance.svg");
+    assert(!wav[4].startsWith(base));
+    await page.click('[data-song="1"]');
+    await ready();
+    assert.match(await choice(),/听不出差别/);
+    await page.keyboard.press("d");
+    await ready();
+    assert.match(await choice(),/已选.*版本 2/);
+    await page.keyboard.press("2");
+    await page.click("#play");
+    await page.waitForFunction(()=>Number(document.querySelector("#seek").value)>.08);
+    const times=await starts();
+    assert.equal(times.length,2);
+    assert.deepEqual(times[0],times[1]);
+    await page.click("#blind");
+    await page.waitForFunction(()=>document.querySelector("#now").textContent.includes("盲听 2"));
+    assert.equal(reveals.length,1);
+    const {order}=await reveals[0];
+    assert.deepEqual(new Set(order),new Set(["E",other]));
+    assert((await now()).startsWith(name(order[1])+" · "));
+    assert((await choice()).includes(name(order[1])));
+    assert.deepEqual(await starts(),times);
+    await page.keyboard.press("x");
+    assert((await now()).startsWith(name(order[0])+" · "));
+    await page.keyboard.press(other.toLowerCase());
+    assert.match(await now(),current?/^经典 · TogetsuDo/:/^F · 实验候选/);
+    assert.deepEqual(await starts(),times);
+    await page.click("#play");
+    await page.keyboard.press("m");
+    await ready();
+    assert.match(await choice(),/听不出差别/);
+    await page.click("#blind");
+    await ready();
+    assert.equal(await now(),"版本 1");
+    assert(!wav.at(-1).startsWith(base));
+    assert.doesNotMatch(await choice(),/已选/);
+    assert.doesNotMatch(await page.locator("body").innerText(),disclosed);
+    const trial=wav.at(-1).slice(0,-"2_mix.wav".length);
+    await page.route("**/trial/*/1_dry.wav", route=>route.fulfill({status:404}), {times:1});
+    await page.keyboard.press("d");
+    await page.waitForSelector("#retry:visible");
+    assert.match(await page.textContent("#loading"),/过期/);
+    await page.click("#retry");
+    await ready();
+    assert(!wav.at(-1).startsWith(trial));
+    await page.goto(url+"?song=1&track=dry&blind=0");
+    await ready();
+    assert((await choice()).includes(name(order[1])));
+    assert.deepEqual(wav.slice(-2),[url+"audio/1/E_dry.wav",url+"audio/1/"+other+"_dry.wav"]);
+    await page.keyboard.press(other.toLowerCase());
+    assert((await now()).startsWith(name(other)+" · "));
+    await page.click("#copy");
+    const shared=new URL(await page.evaluate(()=>window.copied));
+    assert.equal(shared.pathname,path);
+    assert.equal(shared.searchParams.get("blind"),"0");
+    assert.equal(shared.searchParams.get("song"),"1");
+    assert.equal(shared.searchParams.get("track"),"dry");
+    for (const width of [900,430,360,320]) {
+      await page.setViewportSize({width,height:830});
+      assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),String(width));
+    }
+    await page.click("#studioHome");
+    assert.equal(page.url(),new URL(current?"/":"/#archive",url).href);
+    assert.deepEqual(errors,[]);
+    console.log("OK",wav.length,"WAV requests,",reveals.length,"explicit reveal");
+  } finally {await browser.close()}
+})().catch(error=>{console.error(error);process.exitCode=1});

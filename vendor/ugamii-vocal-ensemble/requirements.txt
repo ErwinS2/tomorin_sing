@@ -1,0 +1,7 @@
+# Pinned baseline audio-separator version (msst_patch.py targets this release).
+audio-separator[gpu]==0.47.0 ; sys_platform != "darwin"
+audio-separator[cpu]==0.47.0 ; sys_platform == "darwin"
+numpy>=1.24.0
+scipy>=1.10.0
+soundfile>=0.12.1
+tqdm>=4.65.0

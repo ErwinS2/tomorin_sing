@@ -1,0 +1,122 @@
+"""小灯爱唱歌v1. Bind the frozen W or X decoder inside one studio worker."""
+import json
+from unittest.mock import patch
+
+from assets import ROOT, digest
+
+W = "stage14"
+X = "stage15"
+BUNDLE = (
+    "训练记录/数据集10/voice.index",
+    "训练记录/架构11/选轮.json",
+    "训练记录/架构11/mixed/候选15.json",
+    "训练记录/架构11/mixed/模型/voice-15.pth",
+    "训练记录/架构14/训练.json",
+    "训练记录/架构14/air.pt",
+    "训练记录/架构15/W基准.json",
+    "训练记录/架构15/学习.json",
+    "训练记录/架构15/mixer.pt",
+)
+
+
+def resolve(voice, checksum=True):
+    """A cheap availability probe is optional. Always recheck before synthesis."""
+    if voice not in (W, X):
+        raise ValueError("不支持的 v1 音色")
+    files = [ROOT / p for p in BUNDLE[:6 if voice == W else 9]]
+    for item in files:
+        if not item.is_file():
+            raise ValueError(f"缺少 {item.relative_to(ROOT)}。请先恢复 v1 本机音色包，详见 README.md。")
+    index, selection, receipt, model, meta, air = files[:6]
+    if checksum is False:
+        return model, index, dict(experiment=15 if voice == X else 14)
+    sha = digest if checksum is True else checksum
+    def read(path):
+        return json.loads(path.read_text("utf-8"))
+    try:
+        g = read(selection)["mixed"]
+        record = read(receipt)
+        w = read(meta)
+        spec = w["base"]
+        if not (g["epoch"] == 15 and g["group"] == "mixed" and g["steps"] == 1275
+                and g["receipt_sha256"] == sha(receipt) and record["steps"] == 1275
+                and spec["weights"] == g["sha256"] == record["weights"] == sha(model)
+                and spec["index"] == g["index_sha256"] == sha(index)
+                and spec["selection"] == sha(selection)
+                and w["model"] == sha(ROOT / "cover/air14.py") and w["sha256"] == sha(air)
+                and all(g["code"][p] == sha(ROOT / p) for p in (
+                    "cover/stage11.py", "cover/infer11.py", "training/train11.py"))):
+            raise ValueError("W 模型、底模或索引校验不通过")
+        stage = dict(spec, experiment=14, voice=voice, air=w["sha256"], air_epoch=w["selected"])
+        if voice == X:
+            seal, data, weights = files[6:]
+            mix = read(data)
+            frozen = read(seal)
+            if not (mix["sha256"] == sha(weights) and mix["base"] == sha(seal)
+                    and frozen["base"] == spec and mix["code"] == sha(ROOT / "cover/blend15.py")
+                    and frozen["files"]["cover/air14_dual.py"] == sha(ROOT / "cover/air14_dual.py")
+                    and frozen["files"][BUNDLE[5]] == w["sha256"]):
+                raise ValueError("X 版融合器或 W 基准校验不通过")
+            stage.update(experiment=15, mixer=mix["sha256"], mixer_epoch=mix["selected"])
+        return model, index, stage
+    except (TypeError, KeyError, json.JSONDecodeError) as exc:
+        raise ValueError("音色记录损坏，请恢复同一版的 v1 音色包。") from exc
+
+
+def synthesize(voice, x, pitch, cuts, plan, device, rate, guide, progress):
+    import numpy as np
+    import torch
+    from cover import air14_dual as dual, blend15, infer11
+    from training import air14_train, blend15_train, selected11, train11
+
+    weights, index, spec = resolve(voice)
+    if (rate != .52 or plan.get("phrasing") or index != train11.data11.INDEX
+            or selected11.resolve()[2] != air14_train.read(air14_train.BASE / "训练.json")["base"]):
+        raise ValueError("v1 音色需要配套底模、52% 真人检索和内置乐句")
+    plan.update(synthesis_seed=2026, architecture=spec)
+    with torch.inference_mode():
+        refined, _ = infer11.refine_pitch(x, pitch)
+        decoder = air14_train.load(device)
+        air = dual.Air(decoder, guide, refined, device)
+        if voice == X:
+            source = blend15.Guide(guide, refined, decoder, device)
+            mixer = blend15_train.load(device)
+        torch.manual_seed(2026)
+        loaded = train11.bundle(weights, device)
+        model = loaded[1]
+        original, tract = model.decode_detail, model.phones.forward
+        chunk = 0
+
+        def decode(z, hz, phone, lengths, speaker, acoustic, cues, controls, detail, initial, switch):
+            nonlocal chunk
+            if chunk >= len(cuts) - 1:
+                raise ValueError("额外的 v1 发声分块")
+            n, start = hz.shape[-1], cuts[chunk]
+            target = hz * (torch.arange(n, device=hz.device)[None] < lengths[:, None])
+            used = False
+
+            def apply_voice(*args):
+                nonlocal used
+                if used:
+                    raise ValueError("气流分支被重复调用")
+                raw, curves = tract(*args)
+                y = dual.fuse(raw, target, *air.span(max(0, start-4), n))
+                if voice == X:
+                    y, _ = blend15.rebalance(y, target, source.span(start, n), mixer)
+                used = True
+                return y, curves
+
+            # The worker owns this model. No module-global hooks survive a call.
+            with patch.object(model.phones, "forward", apply_voice):
+                result = original(z, hz, phone, lengths, speaker, acoustic, cues,
+                                  controls, detail, initial, switch)
+            if not used:
+                raise ValueError("v1 气流解码没有执行")
+            chunk += 1
+            return result
+
+        with patch.object(model, "decode_detail", decode):
+            y = train11.synthesize(x, pitch, cuts, plan, device, rate, guide, progress, loaded=loaded)
+        if chunk != len(cuts)-1 or y.shape != (len(guide),) or not np.isfinite(y).all():
+            raise ValueError("v1 音轨异常")
+        return y

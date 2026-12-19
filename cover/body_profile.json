@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "corpus_sha256": "d602521b253a00f68486d2dffe862131666c91115dbb1ba88b7eafa21be564b9",
+  "clips": 163,
+  "audit": "c9a1a080e25e093abbbfc76b7809eee73cd5087b863d1f19c3f0acc9389581a0",
+  "bins": [
+    {
+      "hz": 220,
+      "median_db": -2.1237,
+      "clips": 35
+    },
+    {
+      "hz": 277,
+      "median_db": -1.625,
+      "clips": 114
+    },
+    {
+      "hz": 349,
+      "median_db": -1.6822,
+      "clips": 147
+    },
+    {
+      "hz": 440,
+      "median_db": -1.5205,
+      "clips": 148
+    },
+    {
+      "hz": 554,
+      "median_db": -1.3431,
+      "clips": 115
+    },
+    {
+      "hz": 698,
+      "median_db": -1.3902,
+      "clips": 39
+    }
+  ]
+}

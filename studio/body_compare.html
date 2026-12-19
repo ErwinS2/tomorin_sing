@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>歌声饱满度对照 · 小灯爱唱歌</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./stem_compare.css">
+  <link rel="stylesheet" href="./body_compare.css">
+  <script src="./body_compare.js" defer></script>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="shuffle" viewBox="0 0 24 24"><path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2q2 0 4-3M15 7q1-1 3-1h3m-3-3 3 3-3 3"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="start" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l14-8Z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4h3v16H6zm9 0h3v16h-3z"/></symbol>
+  <symbol id="repeat" viewBox="0 0 24 24"><path d="m16 2 4 4-4 4M4 12v-2a4 4 0 0 1 4-4h12M8 22l-4-4 4-4m12-2v2a4 4 0 0 1-4 4H4"/></symbol>
+  <symbol id="first" viewBox="0 0 24 24"><path d="M5 5v14m14 0L9 12l10-7Z"/></symbol>
+  <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+  <symbol id="silent" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Zm13 0 6 6m-6 0 6-6"/></symbol>
+  <symbol id="phones" viewBox="0 0 24 24"><path d="M3 16v-4a9 9 0 0 1 18 0v4M3 13h5v7H6a3 3 0 0 1-3-3Zm18 0h-5v7h2a3 3 0 0 0 3-3Z"/></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path d="M12 21 4 13C-2 7 6 0 12 6c6-6 14 1 8 7Z"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M3 5h16M3 10h10M3 15h5m8 2V5l5-1"/><ellipse cx="13" cy="17" rx="3" ry="2.5"/></symbol>
+</svg>
+<header>
+  <div class="wrap bar">
+    <span class="brand"><span class="mark"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M5 18v-3m6 10V9m6 20V5m6 19V10m6 10v-6"/></svg></span>小灯爱唱歌</span>
+    <span class="here">歌声饱满度对照</span>
+    <span id="settings"></span>
+  </div>
+</header>
+<main class="wrap">
+  <p id="storage" role="alert" hidden>浏览器存储不可用，选择只在当前页面生效。</p>
+  <p id="loading" role="status">正在读取试听曲目…</p>
+  <div class="layout" id="workspace" hidden>
+    <aside class="shelf card">
+      <h2><svg aria-hidden="true"><use href="#list"/></svg>对照曲目<span id="count"></span></h2>
+      <div id="songs" role="group" aria-label="切换歌曲"></div>
+    </aside>
+    <section class="deck" aria-label="同步播放器">
+      <div class="heading">
+        <svg class="cover" viewBox="0 0 100 100" aria-hidden="true">
+          <defs>
+            <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#382a60"/><stop offset=".67" stop-color="#eea970"/><stop offset="1" stop-color="#383756"/></linearGradient>
+            <linearGradient id="beam"><stop stop-color="#fff8ca" stop-opacity="0"/><stop offset="1" stop-color="#fff8ca" stop-opacity=".85"/></linearGradient>
+          </defs>
+          <path fill="url(#sky)" d="M0 0h100v100H0z"/>
+          <g fill="#ebfff6"><circle cx="24" cy="28" r="10"/><circle cx="67" cy="16" r="1"/><circle cx="42" cy="11" r=".7"/><circle cx="92" cy="32" r=".8"/><circle cx="10" cy="43" r=".8"/><path d="m49 21 1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/></g>
+          <path fill="#94516a" d="m0 48 10 6 9-3 15 8 13-8 18 10 17-8 18 3v10H0Z"/>
+          <path fill="#3c3757" d="m0 56 9 3 6-1 13 6 17 2H0Z"/>
+          <path stroke="#93ded4" stroke-width="1.2" d="M0 67h56m-41 4h20m-15 5h19m-29 5h15m-3 6h9m7-16h4m-1 9h10"/>
+          <path fill="url(#beam)" d="M70 41 4 37v18l66-11Z"/>
+          <path fill="#f3fced" d="M70 45h5l3 23H67Z"/><path fill="#fff5b2" d="M69 40h7v5h-7Z"/>
+          <path fill="#112e48" d="M67 40h11l-5-5Zm0 5h11v2H67Zm4 12h2v4h-2ZM0 95l28-6 16-14 21-9 17-1 5-6 13-4v45H0Z"/>
+        </svg>
+        <div class="title"><h1 id="title"></h1><p id="meta"></p></div>
+        <button id="blind"><svg aria-hidden="true"><use href="#shuffle"/></svg><span>盲听本曲</span></button>
+      </div>
+      <div class="tracks" role="group" aria-label="试听音轨">
+        <button data-track="dry">独听干声</button>
+        <button data-track="mix">加入伴奏</button>
+        <button data-track="original" title="对照原调原曲（R）">原曲参考</button>
+      </div>
+      <div id="versions" role="group" aria-label="切换演唱方案"></div>
+      <p id="detail" aria-live="polite"></p>
+      <div class="wavebox">
+        <canvas id="wave" aria-hidden="true"></canvas>
+        <input type="range" id="seek" min="0" value="0" step="0.01" aria-label="片段播放位置">
+        <div id="notice" role="status"><span id="message"></span><button id="retry" hidden>重试</button></div>
+      </div>
+      <div class="times"><time id="elapsed"></time><span id="now"></span><time id="length"></time></div>
+      <div class="transport">
+        <div class="side">
+          <button id="loop" data-audio title="循环播放（L）" aria-label="循环播放" aria-pressed="true"><svg aria-hidden="true"><use href="#repeat"/></svg></button>
+          <button id="restart" data-audio title="回到起点" aria-label="回到起点"><svg aria-hidden="true"><use href="#first"/></svg></button>
+        </div>
+        <div class="center">
+          <button id="back" data-audio title="后退 2 秒（←）" aria-label="后退 2 秒"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4-4 4 4 4m-4-4h9a7 7 0 1 1-7 10"/></svg></button>
+          <button id="play" data-audio title="播放（空格）" aria-label="播放"><svg aria-hidden="true"><use href="#start"/></svg></button>
+          <button id="forward" data-audio title="前进 2 秒（→）" aria-label="前进 2 秒"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4 4 4-4 4m4-4h-9a7 7 0 1 0 7 10"/></svg></button>
+        </div>
+        <div class="side level">
+          <button id="mute" title="静音" aria-label="静音"><svg aria-hidden="true"><use href="#speaker"/></svg></button>
+          <input type="range" id="volume" min="0" max="100" value="72" aria-label="音量">
+        </div>
+      </div>
+      <div class="range" role="group" aria-label="设置片段循环">
+        <span>区间循环</span>
+        <button data-audio id="from" title="在当前位置设置循环起点">设起点</button>
+        <button data-audio id="to" title="在当前位置设置循环终点">设终点</button>
+        <button id="reset" disabled>清除</button>
+      </div>
+      <div class="room">
+        <div>
+          <label for="room">人声混响</label>
+          <input type="range" id="room" min="0" max="30" step="1" value="8" disabled>
+          <output id="amount" for="room">8%</output>
+          <button id="restore" disabled>恢复 8%</button>
+        </div>
+        <small id="roomNote"></small>
+      </div>
+    </section>
+    <section class="card vote">
+      <h2><svg aria-hidden="true"><use href="#heart"/></svg>本曲偏好</h2>
+      <p id="choice" role="status"></p>
+      <button data-audio id="prefer"></button>
+      <button data-audio id="tie">听不出差别</button>
+      <button id="undo" disabled>撤销选择</button>
+      <small>选择只保存在当前浏览器，按歌曲分别记录。</small>
+    </section>
+    <section class="card advice">
+      <h2><svg aria-hidden="true"><use href="#phones"/></svg>试听重点</h2>
+      <div>
+        <p id="tip"></p>
+        <div id="review" hidden>
+          <p>点选差异位置，循环试听附近两秒。时间从选段起点算起。</p>
+          <div id="spots" role="group" aria-label="循环试听变化明显的位置"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <p class="source" hidden id="source"></p>
+  <footer hidden id="keys">
+    <span><kbd>空格</kbd> 播放 / 暂停</span><span><kbd>1–4</kbd> 切换方案</span>
+    <span><kbd>←</kbd> <kbd>→</kbd> 跳转 2 秒</span><span><kbd>R</kbd> 对照原曲</span>
+    <span><kbd>V</kbd> 切换干声 / 混音</span>
+    <span><kbd>L</kbd> 循环</span><span><kbd>[</kbd> <kbd>]</kbd> 设置起止点</span>
+  </footer>
+</main>
+</body>
+</html>

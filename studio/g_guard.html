@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>字头试听 · 小灯爱唱歌</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--ink:#21233e;--muted:#636887;--line:#e0e3f1;--accent:#574ccd;--warm:#ffc698;--soft:#f0eeff;
+  background:#f5f6fb;color:var(--ink);font:14px/1.5 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+  font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}
+body,h1,h2,p{margin:0}
+[hidden]{display:none!important}
+button,input,a{font:inherit;color:inherit;min-width:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button,a{display:inline-flex;align-items:center;justify-content:center;gap:7px;line-height:1.5;text-decoration:none;
+  transition:background-color .15s,border-color .15s}
+button{border:1px solid var(--line);border-radius:11px;background:white;font-weight:600;padding:8px 13px;text-align:left}
+button:hover,button[aria-pressed=true]{border-color:#aaa0fd;background:var(--soft);color:var(--accent)}
+button:disabled{opacity:.52;cursor:wait}
+a{color:var(--accent);font-weight:600}
+a:hover{text-decoration:underline}
+:focus-visible{outline:3px solid #9e8ff4;outline-offset:3px}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;width:19px;height:19px;flex:none}
+img{display:block;flex:none}
+small{font-size:12px;font-weight:400;color:var(--muted)}
+kbd{font:600 12px "Segoe UI",sans-serif;border-radius:5px;border:1px solid var(--line);padding:2px 5px;background:white}
+.row{display:flex;align-items:center;gap:10px}
+.push{margin-left:auto}
+.frame{max-width:1130px;width:93%;margin:auto}
+header{background:white;border-bottom:1px solid var(--line)}
+header .frame{height:68px}
+header img{width:36px}
+header b{font-size:20px}
+header span{font-weight:500;border-left:1px solid var(--line);padding-left:19px;margin-left:9px}
+header small{color:var(--accent);font-weight:650;letter-spacing:.4px}
+#songs{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0 16px}
+#songs button{justify-content:flex-start;border-radius:15px;gap:12px;padding:11px 14px;font-size:16px}
+#songs img{width:48px;border-radius:9px}
+#songs small{display:block;margin-top:2px;letter-spacing:.4px}
+#songs [aria-pressed=true]{border-color:#9689ff;box-shadow:inset 0 0 0 .6px #9689ff}
+.grid{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(300px,1fr);gap:17px;align-items:start}
+.player,aside{border-radius:22px;box-shadow:0 6px 24px #1c1c4508}
+.player{background:radial-gradient(ellipse at 6% -20%,var(--glow),transparent 52%),linear-gradient(170deg,var(--sky),#1b1c39 50%,#191a34);
+  color:white;padding:26px;--glow:#c06983;--sky:#463c7e}
+.player[data-song="1"]{--glow:#5b9eab;--sky:#344979}
+.player[data-song="2"]{--glow:#dd805d;--sky:#722e55}
+.player[data-song="3"]{--glow:#756bb7;--sky:#283479}
+#cover{width:74px;border-radius:13px;box-shadow:0 5px 16px #03042334;margin-right:5px}
+h1{font-size:26px}
+.hero p{color:#f2efff;font-size:13px;margin-top:3px}
+.player button{color:white;background:#ffffff09;border-color:#ffffff40}
+.player button:enabled:hover{background:#ffffff18;border-color:#ffffff78}
+.player button[aria-pressed=true]{background:var(--warm);color:#29223a;border-color:var(--warm)}
+.player button[aria-pressed=true]:enabled:hover{background:#ffd6b8}
+#sides{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;margin:24px 0}
+#sides .side{padding:13px 8px;font-size:16px;gap:10px;border-radius:13px;overflow-wrap:anywhere}
+.side b{font-size:18px}
+#swap{width:38px;height:38px;padding:0;border-radius:50%;border-color:transparent}
+#swap svg{width:24px;height:24px}
+.wave{position:relative;isolation:isolate;height:96px;--time:0%}
+.wave canvas,.wave input{width:100%;height:100%;margin:0;inset:0;position:absolute}
+.wave input{opacity:0;touch-action:none}
+.wave:focus-within{outline:1px solid #aaa5ec;outline-offset:4px;border-radius:4px}
+#played{clip-path:inset(0 calc(100% - var(--time)) 0 0)}
+#cursor{position:absolute;top:0;bottom:0;left:var(--time);width:2px;background:#ffd9b9;border-radius:3px}
+#cursor::before{content:"";display:block;margin-left:-4px;width:10px;height:10px;background:inherit;border-radius:50%}
+#window{position:absolute;inset-block:0;background:#ffba882b;border-inline:1px solid #ffd19b}
+#state{justify-content:center;text-align:center;position:absolute;inset:0;background:#1c1d3aad;font-size:13px;padding:4px;backdrop-filter:blur(4px)}
+.times{justify-content:space-between;margin:9px 0 17px;color:#cdcfea;font-size:13px}
+#now,#interval{color:var(--warm)}
+.transport{display:grid;align-items:center;grid-template-columns:1fr auto 1fr}
+.transport button{padding:8px;background:transparent;border:none;border-radius:100px}
+.transport .row{gap:3px}
+.transport .row svg{width:21px;height:21px}
+#play{width:54px;height:54px;background:white;color:#262344;margin-inline:8px}
+#play:enabled:hover{background:#ffe6cf}
+#play svg{width:26px;height:26px}
+#volume{accent-color:#ffd1ae;width:80px}
+#loop{border:1px solid #ffffff3b;padding-inline:13px;font-size:13px}
+.hot{margin-top:23px;border-top:1px solid #ffffff26;padding-top:18px}
+h2{font-size:16px;letter-spacing:.2px}
+.hot small{color:#c2c6e2}
+#spots{margin-top:12px;flex-wrap:wrap;gap:8px}
+#spots button{font-weight:500;font-size:13px;gap:9px;padding:7px 11px}
+#spots time{font-size:12px;opacity:.86}
+aside{padding:22px;background:white;border:1px solid var(--line)}
+aside>p{margin-top:6px;color:var(--muted);font-size:13px}
+#arms{display:grid;gap:9px;margin:18px 0 22px}
+#arms button{justify-content:flex-start;padding:12px;gap:11px}
+#arms em{height:33px;min-width:36px;font:650 14px/33px "Segoe UI",sans-serif;border-radius:8px;background:#f2f3fb;text-align:center;color:var(--muted)}
+#arms [aria-pressed=true] em{background:var(--accent);color:white}
+#arms svg{width:17px;visibility:hidden}
+#arms [aria-pressed=true] svg{visibility:visible}
+.notes{border-radius:13px;padding:14px 15px;background:#f5f5fc;font-size:13px;color:var(--muted)}
+.notes b{color:var(--ink)}
+.notes p{margin-top:6px;line-height:1.8}
+#downloads{margin-top:16px;font-size:13px;gap:14px;flex-wrap:wrap}
+#downloads a{gap:4px}
+#downloads svg{width:15px}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;margin:19px 0 26px;color:var(--muted);font-size:12px}
+#local{font-size:13px;flex-wrap:wrap;padding:12px 0 0;color:var(--muted)}
+#local button{font-size:12px}
+@media(max-width:940px){
+  .grid{grid-template-columns:minmax(0,1fr)}
+  #arms{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+  #songs button{font-size:14px;padding:8px;gap:9px}
+  #songs img{width:39px}
+}
+@media(max-width:620px){
+  .frame{width:94%}
+  header .frame{height:56px;gap:6px}
+  header b{font-size:16px}
+  header img{width:27px}
+  header span{font-size:13px;padding-left:10px;margin-left:4px}
+  header small{font-size:10px}
+  #songs{grid-template-columns:1fr 1fr;gap:7px;margin:13px 0}
+  #songs button{border-radius:11px}
+  #songs small{font-size:11px;margin-top:0}
+  .player,aside{padding:16px;border-radius:17px}
+  #cover{width:48px;margin-right:0}
+  h1{font-size:19px}
+  .hero p{font-size:11px;margin:0}
+  .hero button{font-size:12px;padding:7px 10px;gap:4px}
+  #sides{gap:4px;margin:17px 0}
+  #sides .side{font-size:12px;gap:4px;line-height:1.3;padding:9px 3px;min-height:51px}
+  #sides b{font-size:14px}
+  #swap{width:27px}
+  .wave{height:79px}
+  .times{font-size:12px}
+  .transport button{padding:5px}
+  #volume{display:none}
+  #play{width:45px;height:45px;margin-inline:3px}
+  #loop{font-size:12px;padding:6px 9px}
+  #loop svg{display:none}
+  .hot small{font-size:11px}
+  .hot{margin-top:16px;padding-top:14px}
+  #spots{gap:6px}
+  #spots button{font-size:12px}
+  footer span:first-child{display:none}
+}
+</style>
+</head>
+<body>
+<header><div class="frame row"><img id="logo" alt=""><b>小灯爱唱歌</b><span>字头试听</span><small class="push">G · 干声等响</small></div></header>
+<main class="frame">
+<nav id="songs" aria-label="对照曲目"></nav>
+<div class="grid">
+<section class="player" id="deck" aria-label="整曲干声播放器">
+  <div class="row hero">
+    <img id="cover" alt="">
+    <div><h1 id="title"></h1><p>升 7 半音　·　整曲干声</p></div>
+    <button class="push" id="blind" aria-pressed="false"><span>盲听</span></button>
+  </div>
+  <div id="sides">
+    <button class="side" id="a"><b>A</b><span></span></button>
+    <button id="swap" title="原位切换 (X)" aria-label="原位切换" aria-keyshortcuts="X"></button>
+    <button class="side" id="b"><b>B</b><span></span></button>
+  </div>
+  <div class="wave" id="wave">
+    <canvas id="base"></canvas><canvas id="played"></canvas><div id="window" hidden></div>
+    <div id="cursor"></div><input type="range" id="seek" min="0" step="0.01" value="0" aria-label="播放位置">
+    <div id="state" class="row" role="status"><span>正在准备音频…</span><button id="retry" hidden>重试</button></div>
+  </div>
+  <div class="times row"><span id="now"></span><span id="interval"></span><span id="end"></span></div>
+  <div class="transport">
+    <div class="row"><button id="mute" aria-label="静音"></button><input id="volume" type="range" min="0" max="1" step=".01" value=".76" aria-label="音量"></div>
+    <div class="row"><button id="back" title="后退 5 秒" aria-label="后退 5 秒"></button>
+      <button id="play" aria-label="播放" title="播放或暂停 (空格)" aria-keyshortcuts="Space" disabled></button>
+      <button id="next" title="前进 5 秒" aria-label="前进 5 秒"></button></div>
+    <button id="loop" class="push" aria-pressed="false"><span>循环 4 秒</span></button>
+  </div>
+  <section class="hot"><div class="row"><h2>重点字头</h2><small class="push">点选循环 · 再点回到整曲</small></div>
+    <div class="row" id="spots"></div>
+  </section>
+</section>
+<aside>
+  <h2>对照方案</h2>
+  <p>每次选一版，与原版 G 在同一位置切换。</p>
+  <div id="arms"></div>
+  <div class="notes">
+    <b>建议分两遍听</b>
+    <p>先听辅音刚接上元音时，有没有多出一声短促的“滋”或“噼啪”。</p>
+    <p>再听这个字有没有变轻、变糊，特别留意弱字和气声。</p>
+  </div>
+  <div class="row" id="downloads"><small>整曲 WAV</small><a id="file0" download>G</a><a id="file1" download></a></div>
+</aside>
+</div>
+<div class="row" id="local" hidden><span id="localNote">本地文件采用双播放器。选择整个试听文件夹，可启用精确同步和波形显示。</span>
+  <input type="file" id="folder" webkitdirectory multiple hidden><button id="choose">选择试听文件夹</button>
+</div>
+<footer><span><kbd>空格</kbd> 播放 / 暂停　 <kbd>X</kbd> 切换版本　 <kbd>←</kbd> <kbd>→</kbd> 前后 5 秒</span>
+  <span id="mode">44.1 kHz　·　24 bit WAV</span></footer>
+</main>
+<script>
+"use strict";
+const manifest=/*MANIFEST*/null;
+const artwork=["<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 42 42\"> <defs><linearGradient id=\"sky\" x2=\".75\" y2=\"1\"><stop stop-color=\"#8570ff\"/><stop offset=\"1\" stop-color=\"#5447cd\"/></linearGradient></defs> <rect fill=\"url(#sky)\" width=\"42\" height=\"42\" rx=\"13\"/> <g stroke=\"#fff\" stroke-width=\"3.1\" stroke-linecap=\"round\"><path d=\"M9 21v4m6-10v13m6-17v21m6-14v9m6-6v2\"/></g> <path d=\"M31 6q.4 5 5 5-4.5.4-5 5-.4-4.6-5-5 4.5-.4 5-5\" fill=\"#ffdb9f\"/> </svg>","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 164 164\"> <defs> <linearGradient id=\"sky\" x2=\".25\" y2=\"1\"><stop stop-color=\"#414d93\"/><stop offset=\".6\" stop-color=\"#db95ae\"/><stop offset=\"1\" stop-color=\"#fac58b\"/></linearGradient> <linearGradient id=\"sea\" x2=\"0\" y2=\"1\"><stop stop-color=\"#c89aaf\"/><stop offset=\".38\" stop-color=\"#736aa6\"/><stop offset=\"1\" stop-color=\"#292951\"/></linearGradient> </defs> <path fill=\"url(#sky)\" d=\"M0 0h164v96H0z\"/> <circle cx=\"59\" cy=\"65\" r=\"30\" fill=\"#ffd9ab\" opacity=\".34\"/> <circle cx=\"59\" cy=\"65\" r=\"24\" fill=\"#ffe6b3\"/> <path fill=\"#ffe5be\" opacity=\".62\" d=\"m0 39 48 6-28-1zm4 21 58 3-58 1zm69 9 91-9v3z\"/> <path fill=\"#685887\" d=\"M0 67q30 16 50 17t40-3l27-14 23 4 24-12v40H0z\"/> <path fill=\"url(#sea)\" d=\"M0 84h164v80H0z\"/> <path fill=\"#ffd29d\" d=\"M32 84h59l-42 3 29 1-22 4 37 1-61 2 24-4-26-2 22-3zm23 14 22 2-51 2zm-37 14 59-6-30 6z\"/> <path fill=\"#322b57\" d=\"m83 105 64-13-13 16-34 6z\"/> <path fill=\"none\" stroke=\"#322b57\" stroke-width=\"2.5\" d=\"M118 50l-4 54m3-45 22 32\"/> <path fill=\"#fff0d1\" d=\"m112 57-29 38 27-6z\"/> <path fill=\"#41345f\" d=\"m78 119 62-8-42 8 28 2zm-34 14 45-9-5 5z\"/> <path fill=\"#29254c\" d=\"M0 109q51 45 164 14v41H0z\"/> <path fill=\"none\" stroke=\"#46365e\" stroke-width=\"2\" d=\"M111 38q6-4 11 0 1-7 9-8M80 22q5 0 8 4 2-5 9-5\"/> </svg>","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 164 164\"> <defs> <linearGradient id=\"sky\" x2=\"0\" y2=\"1\"><stop stop-color=\"#193867\"/><stop offset=\".6\" stop-color=\"#518fad\"/><stop offset=\"1\" stop-color=\"#ffd199\"/></linearGradient> <linearGradient id=\"street\" x2=\".7\" y2=\".8\"><stop stop-color=\"#202845\"/><stop offset=\"1\" stop-color=\"#404571\"/></linearGradient> </defs> <path fill=\"url(#sky)\" d=\"M0 0h164v128H0z\"/> <path fill=\"#ffe9b9\" d=\"M117 18a21 21 0 1 0 24 29 23 23 0 0 1-24-29M40 19l2 7 6 1-6 2-2 7-2-7-6-2 6-1zm40 28 1 5 5 1-5 1-1 5-2-5-4-1 4-1z\"/> <path fill=\"#375378\" d=\"M0 72h21V48h12v24h11v9h21v22h20V87h13v16h15V78h31V65h20v60H0z\"/> <path fill=\"#293059\" d=\"M0 67h24v24h30v14h13v7h45V94h23V77h8V54h21v72H0z\"/> <path fill=\"url(#street)\" d=\"M0 118h164v46H0z\"/> <path fill=\"#ffd897\" d=\"M6 76h10v5H6zm27 22h5v6h-5zm9 0h5v6h-5zm79 2h8v5h-8zm27-32h8v9h-8z\"/> <path fill=\"none\" stroke=\"#1b2344\" stroke-width=\"3\" d=\"M56 125V63q0-9-13-6M0 27q71 49 164 3\"/> <circle cx=\"43\" cy=\"61\" r=\"17\" fill=\"#ffd196\" opacity=\".22\"/><circle cx=\"43\" cy=\"61\" r=\"8\" fill=\"#ffe7b5\"/> <path fill=\"#212343\" d=\"M38 102h84v12H38zm-4 17h92v6H34zm10 5h5v12h-5zm67 0h5v12h-5z\"/> <path fill=\"#171d39\" d=\"M61 98a7 7 0 1 1 10 0q7 1 6 22H53q0-21 8-22m30-1a7 7 0 1 1 10 0q8 3 8 23H84q0-20 7-23\"/> <path fill=\"#9889a3\" opacity=\".5\" d=\"M5 141h73l-54 4zm76-7 83-5v5zm-14 19 72-6-48 8z\"/> </svg>","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 164 164\"> <defs> <linearGradient id=\"a\" x2=\".25\" y2=\"1\"><stop stop-color=\"#94364e\"/><stop offset=\".43\" stop-color=\"#ff8475\"/><stop offset=\".7\" stop-color=\"#ffc47e\"/><stop offset=\"1\" stop-color=\"#c04c57\"/></linearGradient> <g id=\"f\"><path d=\"M0 0C-3-16 10-30 6-47M5-28Q-12-32-8-42Q-1-40 5-28M5-16Q23-20 21-30Q8-28 4-20\" fill=\"none\" stroke=\"#522242\" stroke-width=\"2.5\"/><path d=\"M2-44q-19-6-15-24l14 6 6-7 7 8 11-4q-2 24-23 21\" fill=\"#b12c4b\"/><path d=\"M-12-65Q9-59 15-48Q-6-40-12-65\" fill=\"#ee4661\"/><path d=\"M-7-65q4-10 22 1l-9 4\" fill=\"#ff9c89\"/></g> </defs> <path fill=\"url(#a)\" d=\"M0 0h164v164H0z\"/> <circle cx=\"101\" cy=\"70\" r=\"34\" fill=\"#ffc694\" opacity=\".34\"/><circle cx=\"101\" cy=\"70\" r=\"26\" fill=\"#ffe9ad\"/> <path fill=\"#fff0b6\" opacity=\".61\" d=\"m57 55 53-2-30 3zm10 27 86-5-74 7zm43-21 43-2-32 4zM9 37l56-5-34 6z\"/> <path fill=\"#cf575e\" d=\"m0 67 28 4 24 14 43 12h69v18H0z\"/> <path fill=\"#7e3251\" d=\"m0 77 78 25h86V75l-45 20-31 8-8 7H0Z\"/> <path fill=\"#ff9174\" d=\"M0 102h164v62H0z\"/><path fill=\"#ffd493\" d=\"M75 103h57l-23 3 15 2-13 2 17 1-60 5 37-6-20-1 9-3zm-5 21 50-6-31 1z\"/> <path fill=\"#511d40\" d=\"M0 92q101 83 164 8v64H0z\"/><use href=\"#f\" transform=\"translate(28 142) rotate(-14) scale(1.16)\"/><use href=\"#f\" transform=\"translate(42 173) rotate(15)\"/><use href=\"#f\" transform=\"translate(129 161) rotate(-7) scale(.7)\"/><use href=\"#f\" transform=\"translate(146 134) scale(.93)\"/> <path fill=\"#fff0c3\" d=\"m61 13 1.8 9L70 24l-7 2-2 8-1-8-7-2 7-2zM128 20l1 6 5 1-5 1-1 5-1-5-4-1 4-1z\"/></svg>","<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 164 164\"> <defs><linearGradient id=\"a\" x2=\".22\" y2=\"1\"><stop stop-color=\"#17183f\"/><stop offset=\".5\" stop-color=\"#5446a0\"/><stop offset=\".75\" stop-color=\"#a484cd\"/><stop offset=\"1\" stop-color=\"#ffa5aa\"/></linearGradient> <path id=\"k\" d=\"M0 0v38M3 1v20h2V0\" stroke=\"#272146\" stroke-width=\"2\"/></defs> <path fill=\"url(#a)\" d=\"M0 0h164v164H0z\"/> <circle cx=\"55\" cy=\"53\" r=\"38\" fill=\"#cdcdff\" opacity=\".12\"/> <path fill=\"#ffedc5\" d=\"M61 26a28 28 0 1 0 20 40Q45 80 46 48Q46 33 61 26\"/> <path fill=\"#fff7dd\" d=\"m100 21 2 10 8 1-8 2-2 9-2-9-9-2 9-1zM81 45l1 6 5 1-5 2-1 5-1-5-5-2 5-1zM15 18h2v2h-2zm16 6h2v2h-2zm89 37h2v2h-2zm-46 27h2v2h-2zm57-66h2v2h-2z\"/> <path fill=\"#393571\" d=\"M0 116h12V88h16v22h10v-8h15v23h18V98h16v12h10V89h13V69h10v38h12V79h20v22h12v63H0z\"/> <path fill=\"#f9be9f\" d=\"M16 93h5v4h-5zm0 10h5v4h-5zm26 4h8v3h-8zm35-4h5v4h-5zm25-7h5v5h-5zm11-20h4v8h-4zm26 16h3v4h-3z\"/> <path fill=\"#161832\" d=\"M0 128q60 0 109-17L153 37q3-4 6 1l-25 62 20 3 10-3v64H0Z\"/> <g transform=\"translate(-7 138) rotate(-11)\"><path fill=\"#d6c5f7\" d=\"M0 0h122v38H0Z\"/><use href=\"#k\"/><use href=\"#k\" x=\"12\"/><use href=\"#k\" x=\"24\"/><use href=\"#k\" x=\"36\"/><use href=\"#k\" x=\"48\"/><use href=\"#k\" x=\"60\"/><use href=\"#k\" x=\"72\"/><use href=\"#k\" x=\"84\"/><use href=\"#k\" x=\"96\"/><use href=\"#k\" x=\"108\"/></g></svg>"].map(svg=>"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg));
+const $=id=>document.getElementById(id);
+const glyphs={
+  play:"M6 4v16l14-8z",pause:"M6 4h4v16H6zM14 4h4v16h-4z",
+  swap:"M3 8h17l-4-4M21 16H4l4 4",loop:"M3 11V6h17l-4-4M21 13v5H4l4 4",
+  back:"M4 5v5h5M4 10a8.3 8.3 0 1 1 .7 6M14 9h-4v3h2a2 2 0 1 1-1.7 3",
+  next:"M20 5v5h-5M20 10a8.3 8.3 0 1 0-.7 6M14 9h-4v3h2a2 2 0 1 1-1.7 3",
+  mute:"M3 9h5l5-5v16l-5-5H3zM17 10l4 4m0-4-4 4",sound:"M3 9h5l5-5v16l-5-5H3zM16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12",
+  blind:"M3 16v-4a9 9 0 0 1 18 0v4M3 14h4v7H5a2 2 0 0 1-2-2zM21 14h-4v7h2a2 2 0 0 0 2-2z",
+  reveal:"M2 12Q12-3 22 12Q12 27 2 12M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  check:"m5 12 4 4 10-10",download:"M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"
+};
+function icon(key){
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");
+  if(key==="play"||key==="pause")svg.style.fill="currentColor";
+  const path=document.createElementNS(svg.namespaceURI,"path");path.setAttribute("d",glyphs[key]);svg.append(path);
+  return svg;
+}
+const press=(el,on)=>el.setAttribute("aria-pressed",String(on));
+const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+const two=n=>String(n).padStart(2,"0");
+function stamp(t,exact=false){
+  const q=Math.max(0,Math.round(t*100));
+  return two(Math.floor(q/6000))+":"+two(Math.floor(q/100)%60)+(exact?"."+two(q%100):"");
+}
+function button(root,fn){
+  const b=document.createElement("button");b.onclick=fn;$(root).append(b);return b;
+}
+const {songs,arms,preferred}=manifest;
+const variants=Object.keys(arms).filter(k=>k!=="G");
+const params=new URLSearchParams(location.search);
+let i=clamp(Math.floor(Number(params.get("song"))||0),0,songs.length-1);
+let key=variants.includes(params.get("arm"))?params.get("arm"):variants.includes(preferred)?preferred:variants[0];
+let slot=0,flip=0,blind=false,pos=0,loop=null,ready=false,playing=false,drag=false,pausedForDrag=false;
+let volume=Number($("volume").value),muted=false;
+const current=()=>songs[i],length=()=>current().seconds,keys=()=>["G",key],selected=()=>slot^flip;
+const local=location.protocol==="file:";
+let files=null,buffers=null,ctx=null,decoder=null,job=null,run=null,peaks=null,media=null,animation=0;
+const fallback=()=>local&&!files;
+function updateSides(){
+  ["a","b"].forEach((id,n)=>{
+    $(id).querySelector("span").textContent=blind?"盲听":arms[keys()[n^flip]];
+    press($(id),n===slot);
+  });
+  press($("blind"),blind);
+  $("blind").replaceChildren(icon(blind?"reveal":"blind"),blind?"揭晓":"盲听");
+}
+function shuffle(){
+  flip=blind?crypto.getRandomValues(new Uint8Array(1))[0]&1:0;
+  slot=0;
+}
+function showState(text="",retry=false){
+  $("state").hidden=!text;$("state").querySelector("span").textContent=text;$("retry").hidden=!retry;
+}
+function setPosition(t){
+  pos=clamp(t,0,length());
+  $("now").textContent=stamp(pos,true);
+  $("seek").value=pos;
+  $("seek").setAttribute("aria-valuetext",stamp(pos,true));
+  $("wave").style.setProperty("--time",(pos/length()*100)+"%");
+}
+function markLoop(){
+  $("window").hidden=!loop;
+  if(loop){
+    $("window").style.left=(loop.start/length()*100)+"%";
+    $("window").style.width=((loop.end-loop.start)/length()*100)+"%";
+  }
+  $("loop").querySelector("span").textContent=loop?"回到整曲":"循环 4 秒";
+  $("interval").textContent=loop?stamp(loop.start,true)+" – "+stamp(loop.end,true):"整曲";
+  press($("loop"),!!loop);
+  [...$("spots").children].forEach((b,j)=>press(b,loop?.spot===j));
+}
+function range(at,spot){
+  const start=clamp(at-1.6,0,Math.max(0,length()-4));
+  return {start,end:Math.min(start+4,length()),spot};
+}
+function render(){
+  const song=current();
+  $("title").textContent=song.title;$("cover").src=artwork[i+1];$("deck").dataset.song=i;
+  $("seek").max=song.seconds;$("end").textContent=stamp(song.seconds,true);
+  [...$("songs").children].forEach((b,j)=>press(b,j===i));
+  [...$("arms").children].forEach((b,j)=>press(b,variants[j]===key));
+  $("spots").replaceChildren();
+  (song.spots||[]).forEach(({at,label},j)=>{
+    const btn=button("spots",()=>toggleLoop(at,j));
+    const time=document.createElement("time");time.textContent=stamp(at,true);
+    btn.append(time,label);
+  });
+  $("spots").parentElement.hidden=!song.spots?.length;
+  keys().forEach((k,j)=>{
+    const a=$("file"+j);a.href=song.files[k];a.download=song.title+" +7 "+k+".wav";a.replaceChildren(icon("download"),k);
+    a.title="下载"+arms[k];
+  });
+  updateSides();markLoop();setPosition(pos);
+}
+// Always draw one neutral reference. Switching A/B never reveals a change of envelope.
+function waveform(data){
+  peaks=null;
+  if(data){
+    const sample=data.getChannelData(0),bins=1800;
+    peaks=new Float32Array(bins);
+    for(let k=0;k<bins;k++){
+      let peak=0;
+      const end=Math.floor((k+1)*sample.length/bins);
+      for(let j=Math.floor(k*sample.length/bins);j<end;j++)peak=Math.max(peak,Math.abs(sample[j]));
+      peaks[k]=Math.sqrt(peak);
+    }
+  }
+  draw();
+}
+function draw(){
+  const w=$("wave").clientWidth,h=$("wave").clientHeight,scale=devicePixelRatio||1;
+  for(const id of ["base","played"]){
+    const el=$(id),g=el.getContext("2d");
+    el.width=w*scale;el.height=h*scale;g.scale(scale,scale);
+    g.fillStyle=id==="base"?"#898bb8":"#ffca9e";
+    if(peaks){
+      const n=Math.floor(w/3),factor=(h-14)/Math.max(.01,...peaks);
+      for(let k=0;k<n;k++){
+        const p=peaks.subarray(Math.floor(k*peaks.length/n),Math.floor((k+1)*peaks.length/n));
+        const bar=Math.max(2,Math.max(...p)*factor);
+        g.fillRect(k*w/n,(h-bar)/2,2,bar);
+      }
+    }else{
+      g.fillRect(0,h/2-1,w,2);
+      for(let t=0;t<length();t+=5){
+        const height=t%30?10:24;
+        g.fillRect(t*w/length(),(h-height)/2,1,height);
+      }
+    }
+    g.fillStyle="#ffe4b9";
+    for(const s of current().spots||[])g.fillRect(s.at/length()*w-1,h-6,2,6);
+  }
+}
+function updatePlay(){
+  $("play").replaceChildren(icon(playing?"pause":"play"));
+  $("play").setAttribute("aria-label",playing?"暂停":"播放");
+}
+function ramp(param,value){
+  const now=ctx.currentTime;
+  if(param.cancelAndHoldAtTime)param.cancelAndHoldAtTime(now);
+  else{const level=param.value;param.cancelScheduledValues(now);param.setValueAtTime(level,now)}
+  param.linearRampToValueAtTime(value,now+.014);
+}
+function adjust(){
+  const value=muted?0:volume;
+  $("mute").replaceChildren(icon(value?"sound":"mute"));
+  $("mute").setAttribute("aria-label",value?"静音":"恢复声音");
+  $("volume").value=value;
+  if(run)run.gains.forEach((g,j)=>ramp(g.gain,j===selected()?value:0));
+  if(media){
+    cancelAnimationFrame(animation);
+    const from=media.map(m=>m.volume),begin=performance.now();
+    function fade(t){
+      if(!media)return;
+      const f=clamp((t-begin)/34,0,1);
+      media.forEach((m,j)=>m.volume=from[j]*(1-f)+(j===selected()?value:0)*f);
+      if(f<1)animation=requestAnimationFrame(fade);
+    }
+    fade(begin);
+  }
+}
+function select(n){
+  slot=n;updateSides();adjust();
+}
+function enable(){
+  if(!fallback()){
+    ctx??=new AudioContext({sampleRate:44100,latencyHint:"interactive"});
+    if(ctx.state==="suspended")ctx.resume().catch(fail);
+  }
+}
+// Fade only the two outer edges of a temporary loop copy. Never edit the WAV.
+function snippet(data){
+  const sr=data.sampleRate,first=Math.round(loop.start*sr);
+  const count=Math.min(data.length,Math.round(loop.end*sr))-first;
+  const part=ctx.createBuffer(data.numberOfChannels,count,sr),fade=Math.min(400,count>>1);
+  for(let c=0;c<data.numberOfChannels;c++){
+    const dst=part.getChannelData(c);dst.set(data.getChannelData(c).subarray(first,first+count));
+    for(let k=0;k<fade;k++)dst[k]*=k/fade,dst[count-1-k]*=k/fade;
+  }
+  return part;
+}
+function time(){
+  if(!playing)return pos;
+  if(media)return media[0].currentTime;
+  if(!run)return pos;
+  const t=run.offset+Math.max(0,ctx.currentTime-run.start);
+  return run.loop?run.loop.start+t%run.sources[0].buffer.duration:Math.min(length(),t);
+}
+function stop(){
+  if(playing)setPosition(time());
+  playing=false;
+  if(run){
+    run.sources[0].onended=null;
+    for(const g of run.gains)ramp(g.gain,0);
+    for(const s of run.sources)s.stop(ctx.currentTime+.02);
+    run=null;
+  }
+  if(media)for(const m of media)m.pause();
+  updatePlay();
+}
+function play(){
+  if(!ready||playing)return;
+  if(loop&&(pos<loop.start||pos>=loop.end))setPosition(loop.start);
+  if(!loop&&pos>=length()-.005)setPosition(0);
+  if(media){
+    const pair=media;
+    for(const m of pair){
+      m.currentTime=pos;
+      m.play().catch(error=>{if(media===pair&&error.name!=="AbortError")fail(error)});
+    }
+  }else{
+    enable();
+    const gains=[],sources=buffers.map(data=>{
+      const s=ctx.createBufferSource(),g=ctx.createGain();
+      s.buffer=loop?snippet(data):data;s.loop=!!loop;
+      g.gain.value=0;gains.push(g);s.connect(g).connect(ctx.destination);
+      return s;
+    });
+    // The pair is started on the same audio sample. Only the two gains change on X.
+    const start=ctx.currentTime+.012,offset=pos-(loop?.start||0);
+    run={gains,sources,start,offset,loop};
+    gains[selected()].gain.setValueAtTime(0,start).linearRampToValueAtTime(muted?0:volume,start+.012);
+    sources[0].onended=()=>{if(run?.sources===sources){stop();setPosition(length())}};
+    for(const source of sources)source.start(start,offset);
+  }
+  playing=true;updatePlay();
+}
+function toggleLoop(at,spot){
+  const exit=loop&&(spot===undefined||loop.spot===spot);
+  const resume=playing;
+  stop();loop=exit?null:range(at,spot);markLoop();
+  if(loop)setPosition(loop.start);
+  if(resume||loop)play();
+}
+function seek(t,resume=playing){
+  stop();
+  if(loop&&(t<loop.start||t>=loop.end)){loop=null;markLoop()}
+  setPosition(t);if(resume)play();
+}
+function tick(){
+  if(playing&&!drag){
+    setPosition(time());
+    if(media){
+      if(loop&&pos>=loop.end)for(const m of media)m.currentTime=loop.start;
+      else if(!loop&&media[0].ended){stop();setPosition(length())}
+      else if(!media.some(m=>m.seeking)&&Math.abs(media[0].currentTime-media[1].currentTime)>.04)
+        media[1].currentTime=media[0].currentTime;
+    }
+  }
+  requestAnimationFrame(tick);
+}
+function fail(error){
+  console.warn(error);
+  stop();ready=false;$("play").disabled=true;
+  showState("音频未能载入，请检查整曲 WAV 是否齐全。",true);
+}
+function clear(){
+  job?.abort();cancelAnimationFrame(animation);
+  if(media)for(const m of media){m.onerror=null;m.removeAttribute("src");m.load()}
+  media=null;buffers=null;
+}
+async function load(resume=false){
+  clear();
+  const signal=(job=new AbortController()).signal;
+  const song=current(),paths=keys().map(k=>song.files[k]);
+  ready=false;$("play").disabled=true;render();waveform(null);showState("正在准备两条干声…");
+  try{
+    if(fallback()){
+      media=paths.map(path=>{
+        const m=new Audio();m.preload="auto";m.src=path;m.volume=0;return m;
+      });
+      await Promise.all(media.map(m=>new Promise((resolve,reject)=>{m.onloadedmetadata=resolve;m.onerror=reject})));
+      if(signal.aborted)return;
+      if(media.some(m=>Math.abs(m.duration-song.seconds)>.05))throw Error("时长不符");
+      adjust();
+      $("mode").textContent="本地双播放器　·　24 bit WAV";
+    }else{
+      decoder??=new OfflineAudioContext(1,1,44100);
+      const pair=await Promise.all(paths.map(async path=>{
+        const response=files?files.get(path):await fetch(path,{signal});
+        if(!response||response.ok===false)throw Error("找不到音频");
+        const body=await response.arrayBuffer();signal.throwIfAborted();
+        return decoder.decodeAudioData(body);
+      }));
+      if(signal.aborted)return;
+      if(pair[0].length!==pair[1].length||pair.some(b=>Math.abs(b.duration-song.seconds)>.05))
+        throw Error("整曲未对齐");
+      buffers=pair;waveform(pair[0]);
+      $("mode").textContent="同步播放　·　44.1 kHz　·　24 bit WAV";
+    }
+    showState();ready=true;$("play").disabled=false;
+    if(resume)play();
+  }catch(e){if(!signal.aborted)fail(e)}
+}
+$("logo").src=artwork[0];
+for(const id of ["swap","back","next","loop"])$(id).prepend(icon(id));
+songs.forEach((song,j)=>{
+  const b=button("songs",()=>{
+    if(j===i)return;
+    stop();i=j;loop=null;pos=0;shuffle();load();
+  });
+  const img=new Image();img.src=artwork[j+1];img.alt="";
+  const line=document.createElement("div"),duration=document.createElement("small");duration.textContent=stamp(song.seconds);
+  line.append(song.title,duration);b.append(img,line);
+});
+variants.forEach(k=>{
+  const b=button("arms",()=>{
+    if(key===k)return;
+    const resume=playing;stop();key=k;shuffle();load(resume);
+  });
+  const label=document.createElement("em"),check=icon("check");check.classList.add("push");label.textContent=k;
+  b.append(label,arms[k],check);
+});
+$("a").onclick=()=>select(0);$("b").onclick=()=>select(1);
+$("swap").onclick=()=>select(1-slot);
+$("blind").onclick=()=>{
+  blind=!blind;
+  if(blind)shuffle();
+  select(slot);
+};
+$("play").onclick=()=>playing?stop():play();
+$("retry").onclick=()=>load();
+$("back").onclick=()=>seek(time()-5);
+$("next").onclick=()=>seek(time()+5);
+$("loop").onclick=()=>toggleLoop(time());
+$("mute").onclick=()=>{if(!volume){volume=.76;muted=false}else muted=!muted;adjust()};
+$("volume").oninput=e=>{volume=e.target.valueAsNumber;muted=false;adjust()};
+$("seek").oninput=e=>{
+  const t=e.target.valueAsNumber;
+  if(!drag){pausedForDrag=playing;drag=true;stop()}
+  setPosition(t);
+};
+$("seek").onchange=e=>{
+  if(!drag)return;
+  drag=false;seek(e.target.valueAsNumber,pausedForDrag);
+};
+document.addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.repeat||e.target===$("volume")&&e.code.startsWith("Arrow"))return;
+  const action={Space:"play",KeyX:"swap",ArrowLeft:"back",ArrowRight:"next"}[e.code];
+  if(action){e.preventDefault();$(action).click()}
+});
+$("local").hidden=!local;
+$("choose").onclick=()=>$("folder").click();
+$("folder").onchange=e=>{
+  const found=new Map();
+  const list=Array.from(e.target.files);
+  for(const song of songs)for(const path of Object.values(song.files)){
+    const match=list.find(f=>f.webkitRelativePath.endsWith("/"+path));
+    if(!match){$("localNote").textContent="所选目录缺少 "+path+"，请选择包含所有曲目的试听文件夹。";return}
+    found.set(path,match);
+  }
+  stop();files=found;$("local").hidden=true;load();
+};
+if(params.has("at")&&Number.isFinite(Number(params.get("at")))){
+  const t=clamp(Number(params.get("at")),0,length());
+  loop=range(t,current().spots?.findIndex(s=>Math.abs(s.at-t)<.005));pos=loop.start;
+}
+window.addEventListener("resize",draw);
+window.addEventListener("pagehide",stop);
+updatePlay();adjust();load();tick();
+</script>
+</body>
+</html>

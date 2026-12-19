@@ -1,0 +1,34 @@
+.layout { grid-template-areas: "player vote" "advice advice"; grid-template-rows: auto auto }
+#versions { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 24px }
+.compare { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px }
+#swap { flex: none; color: #b9f2e5; border-color: #86eed069; padding: 7px 11px; font-size: 13px }
+#detail { margin-top: 0 }
+.wavebox { height: clamp(90px,15vh,164px) }
+#seek { appearance: none; -webkit-appearance: none }
+#seek::-webkit-slider-thumb { appearance: none; width: 1px; height: 80px }
+#seek::-moz-range-thumb { width: 1px; border: none }
+#mute[aria-pressed=true] { color: #ffdc99 }
+.range { flex-wrap: wrap }
+#near { color: #ffdc99; border-color: #ffdc9960 }
+.vote { justify-content: center }
+.vote small { margin-top: 0 }
+.advice { gap: 24px }
+#jump { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; color: var(--sub); font-size: 13px }
+#jump input { width: 82px; cursor: text; text-align: center; padding: 6px; border-radius: 7px; border: 1px solid #cdd9dc }
+#jump button { color: var(--teal); background: var(--soft); padding: 6px 10px }
+#jump button:hover { border-color: var(--teal) }
+#feedback { overflow-wrap: anywhere }
+@media(max-width:940px) {
+  .advice { gap: 7px }
+  #versions button { flex-direction: row; gap: 8px }
+  .range button { padding: 6px }
+}
+@media(max-width:540px) {
+  #versions { margin-top: 15px }
+  #swap { padding: 6px; font-size: 12px }
+  #now { font-size: 11px }
+  #rangeStatus { display: block; width: 100%; color: #bbd0d7 }
+  #jump { gap: 5px }
+  #jump button { padding: 6px }
+  #jump input { width: 68px }
+}
