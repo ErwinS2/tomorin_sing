@@ -1,4 +1,4 @@
-"""Offline first-stage peak compressor before the existing K vocal leveller.
+"""Offline first-stage peak compressor before the existing vocal leveller.
 
 Its detector requires both a loud absolute peak relative to the song and
 excess crest relative to the local vowel. It neither gates on F0 nor removes
@@ -95,10 +95,10 @@ def fast(dry, cfg=PROFILE):
 
 def render(song, band, dry, guide, hz, steps, vocal_db, room, *, compress=True, mode="whole",
            original_lead=None):
-    """K with a selective first compressor on the vocal. Original K untouched."""
+    """Add a fast vocal compressor before the standard whole-song mix."""
     from cover import whole
     if not compress:
-        raise ValueError("双级压缩要求开启 K 主唱压缩")
+        raise ValueError("双级压缩要求开启整曲混音的主唱压缩")
     first, detail = fast(dry)
     out = whole.render(song, band, first, guide, hz, steps, vocal_db, room, compress=True,
                        mode=mode, original_lead=original_lead)

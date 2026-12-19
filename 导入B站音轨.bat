@@ -1,4 +1,5 @@
 @echo off
+title tomorin_sing - Audio Import
 setlocal DisableDelayedExpansion
 cd /d "%~dp0" || exit /b 1
 set "PYTHONUTF8=1"

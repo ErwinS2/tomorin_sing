@@ -356,13 +356,13 @@ def test_desktop_production_options_and_history(tmp_path):
             command(str(song), "full", 5, 0, .52, False, **changes)
     info = dict(backing_mode="smart", mix_mode="auto",
                 production={"plugins": ["Pro-DS", "Pro-C 2"], "fallbacks": ["混响已改用内置处理"]})
-    assert gui.production_note(info) == "保留鼓点 · C 基准混音 · Pro-DS · Pro-C 2 · 混响已改用内置处理"
+    assert gui.production_note(info) == "鼓点保护 · 基础插件混音 · Pro-DS · Pro-C 2 · 混响已改用内置处理"
     info["mix_mode"] = "fusion"
-    assert gui.production_note(info).startswith("保留鼓点 · H 人声融合")
+    assert gui.production_note(info).startswith("鼓点保护 · 人声融合")
     info["backing_mode"] = "parts"
-    assert gui.production_note(info).startswith("J 分声部升调 · H 人声融合")
-    assert gui.production_note(dict(info, backing_semitones=0)).startswith("伴奏原调 · H 人声融合")
-    assert gui.production_note(dict(info, mix_mode="whole")).startswith("J 分声部升调 · K 整曲融合")
+    assert gui.production_note(info).startswith("分声部移调 · 人声融合")
+    assert gui.production_note(dict(info, backing_semitones=0)).startswith("伴奏原调 · 人声融合")
+    assert gui.production_note(dict(info, mix_mode="whole")).startswith("分声部移调 · 整曲混音")
     assert gui.saved_modes({"mix_mode": ["native"]}) == ("classic", "classic")
 
 
@@ -409,7 +409,7 @@ def test_restore_old_and_new_separation_settings(monkeypatch):
     Studio.apply_settings(app)
     app.voice.set.assert_called_with("harmonic")
     app.fullness.set.assert_called_with("natural")
-    assert "A 原自然" in app.set_progress.call_args.args[1]
+    assert "自然档" in app.set_progress.call_args.args[1]
     for mode in ("clean", "smooth"):
         info.update(fullness=mode)
         Studio.apply_settings(app)

@@ -1,4 +1,4 @@
-"""J backing transposition. Use HDemucs once as a soft guide, never as a replacement mix."""
+"""Part-aware backing transposition. Use HDemucs once as a soft guide, never as a replacement mix."""
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 

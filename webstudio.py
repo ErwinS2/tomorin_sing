@@ -24,7 +24,7 @@ from datetime import datetime
 
 from assets import ROOT, local_voice, digest
 from sing import STUDIO_VOICES, V1_LABELS, VOICE_LABELS
-from gui import (command, separation_issue, experiment_available, classic_pair, CLASSIC_LABEL, saved_preset, FORMATS, PROGRESS,
+from gui import (command, separation_issue, experiment_available, classic_pair, CLASSIC_LABEL, HISTORY_LABELS, saved_preset, FORMATS, PROGRESS,
                  PYTHON, BACKING_MODES, MIX_MODES)
 from training.bilibili import parse_video, ImportFailure
 from training.rounds import parent_path
@@ -434,8 +434,11 @@ def catalog():
         if '成品' in files:
             if saved_preset(info) == "classic":
                 info["voice_preset"] = "classic"
+            # Present historical takes using today's labels, even when the voice is no longer installed.
+            preset = info.get("voice_preset")
+            label = HISTORY_LABELS.get(preset) if isinstance(preset, str) else None
             relative=(p.parent / files['成品']['name']).relative_to(ROOT).as_posix() if p.is_relative_to(ROOT) else None
-            history.append(dict(name=p.parent.name,files=files,info=info,
+            history.append(dict(name=p.parent.name,files=files,info=info,voice_label=label,
                                 archived=relative in archived,
                                 date=datetime.fromtimestamp(p.stat().st_mtime).strftime('%m/%d %H:%M')))
     models={k:{f:r for f,r in v.items() if f!='paths'} for k,v in variants().items()}
@@ -536,7 +539,7 @@ def build_job(d):
     clip=(number(d,'start',0,14400),number(d,'duration',1,14400)) if d.get('clip') else None
     check(isinstance(d.get('sections',''),str) and len(d.get('sections',''))<=600)
     rate=number(d,'rate',0,1)
-    check(not option.get("fixed_rate") or rate==.52, "该实验模型使用固定 52% 检索率")
+    check(not option.get("fixed_rate") or rate==.52, "该音色的检索率固定为 52%")
     check(d.get("retrieval","base") == "base", "请使用当前音色的默认检索")
     check(isinstance(d.get("fullness",""),str), "请选择有效的声音方案")
     for key, choices in (("backing_mode", BACKING_MODES), ("mix_mode", MIX_MODES)):
@@ -796,7 +799,7 @@ class Handler(BaseHTTPRequestHandler):
                               'fullSeparation':True,'pitchStudio':True,'harmonicStudio':True,'silkStudio':True,
                               'stage06Studio':True,'productionModes':True,'fusionMix':True,'partsMode':True,
                               'wholeMix':True,'stage06DefaultMix':'whole','studio08':True,'studio09':True,
-                              'studio11':True,'studio11extra':True,'studio15':True,'displayName':'tomorin_sing'})
+                              'studio11':True,'studio11extra':True,'studio15':True,'displayName':'tomorin_sing','namedPresets':True})
         if path=='/api/duels':
             obj,s.duel_files=duels()
             return self.send(obj)
@@ -851,7 +854,8 @@ def main():
                        and info.get("partsMode") is True and info.get("wholeMix") is True
                        and info.get("stage06DefaultMix") == "whole" and info.get("studio09") is True
                        and info.get("studio11") is True and info.get("studio11extra") is True
-                       and info.get("studio15") is True and info.get("displayName") == "tomorin_sing")
+                       and info.get("studio15") is True and info.get("displayName") == "tomorin_sing"
+                       and info.get("namedPresets") is True)
                 con.close()
                 if known:
                     if not args.no_browser:webbrowser.open(f'http://{HOST}:{port}/')

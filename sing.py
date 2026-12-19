@@ -11,12 +11,31 @@ import time
 import traceback
 import warnings
 
-from assets import ROOT, ACTIVE_VOICES, VOICE_LABELS as INSTALLED_LABELS, digest, local_voice, architecture_preset
+from assets import ROOT, VOICE_LABELS as INSTALLED_LABELS, digest, local_voice, architecture_preset
 
-V1_LABELS = {"stage15": "X 气实融合 · 最新", "stage14": "W 气流声源 · 回退"}
-VOICE_LABELS = {**INSTALLED_LABELS, "stage11": "G 咬字与声区 · 混合 10", **V1_LABELS}
+V1_LABELS = {"stage15": "自适应气声", "stage14": "基础气声"}
+VOICE_LABELS = {**INSTALLED_LABELS, "stage11": "咬字与声区", **V1_LABELS}
 STUDIO_VOICES = (*V1_LABELS, "stage06")
 PERFORMANCE_VOICES = (*STUDIO_VOICES, "stage11")
+# Saved projects store the original identifiers. Expose descriptive names at the CLI boundary.
+VOICE_OPTIONS = {
+    "adaptive": "stage15",
+    "airflow": "stage14",
+    "articulation": "stage11",
+    "resonance": "stage06",
+    "harmonic": "harmonic",
+    "silk": "silk",
+    "voicing": "archPitch",
+    "finetuned": "selected",
+}
+
+
+def voice_preset(name):
+    if name in VOICE_OPTIONS:
+        return VOICE_OPTIONS[name]
+    if name in VOICE_OPTIONS.values():
+        return name
+    raise argparse.ArgumentTypeError("未知音色。可选 " + "、".join(VOICE_OPTIONS))
 
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
@@ -51,15 +70,15 @@ def args_for(argv=None):
     parser.add_argument("--lead", action="store_true", help="只转换主唱，将和声保留在伴奏中")
     parser.add_argument("--dereverb", action="store_true", help="seven 模式下对导唱去混响，full 已启用")
     parser.add_argument("--pitch-motion", choices=["legacy", "voiced"], default="legacy",
-                        help="E 版基频差分。legacy 复现原设置，voiced 只对相邻有声帧作差")
+                        help="咬字与共鸣模式的基频差分。legacy 复现原设置，voiced 只对相邻有声帧作差")
     parser.add_argument("--fullness", choices=["base", "dynamics", "source", "both", "natural", "clean", "smooth"],
-                        help="harmonic 使用 natural 原自然、clean 周期与噪声、smooth 谐波与清浊。silk 为独立重训，stage06 为 E 版咬字与共鸣。")
+                        help="harmonic 使用 natural 原自然、clean 周期与噪声、smooth 谐波与清浊。silk 为平滑高音，resonance 为咬字与共鸣。")
     parser.add_argument("--backing-mode", choices=["parts", "smart", "classic"],
-                        help="parts 为 J 分声部升调（X、W、G、E 版默认），smart 保留鼓点（H 基准），"
+                        help="parts 分声部移调，smart 保护鼓点，"
                              "classic 整条伴奏一起移调。伴奏保持原调时跳过移调处理")
     parser.add_argument("--mix-mode", choices=["fusion", "whole", "auto", "native", "classic"],
-                        help="whole 为 K 整曲融合（X、W、G、E 版默认），fusion 为 H 人声融合，"
-                             "auto 为 C 基准混音（其他音色默认）。这三种方式优先使用本机插件。"
+                        help="whole 整曲混音，fusion 人声融合，"
+                             "auto 基础插件混音。这三种方式优先使用本机插件。"
                              "native 使用内置自适应混音，classic 沿用原混音")
     parser.add_argument("--pitch", default="auto", help="auto、octave（自动分担）、octave9（模型升9后升3）、post12（原调生成后升八度）或 -12 至 +12 的整数半音")
     parser.add_argument("--formant", type=float, default=0., help="共振峰偏移 -3 到 +3 半音，0 关闭，保持旋律音高")
@@ -69,7 +88,7 @@ def args_for(argv=None):
     parser.add_argument("--room", type=float, default=.065, help="立体声混响量，0 至 0.3")
     parser.add_argument("--lift", action="store_true", help="变声后轻度补偿弱唱，最高 2.5 dB")
     parser.add_argument("--compress", action="store_true", help="轻度压缩人声并匹配响度")
-    parser.add_argument("--dual-compress", action="store_true", help="为 K 增加第一级快压，同时开启原有慢压")
+    parser.add_argument("--dual-compress", action="store_true", help="为整曲混音增加第一级快压，同时开启原有慢压")
     parser.add_argument("--literal-backing", action="store_true", help="指定整数升降调时，伴奏按相同半音数移调，不取最近的八度")
     parser.add_argument("--auto-guide", action="store_true", help="变声前自动检查及优化导唱，保留原分轨")
     parser.add_argument("--phrasing",action="store_true",help="有周期证据时填补短漏音，保护辅音和换气")
@@ -83,9 +102,11 @@ def args_for(argv=None):
     parser.add_argument("--no-cache", action="store_true", help="禁用分轨缓存")
     parser.add_argument("--independent-stems", action="store_true", help="单独保存 01/02，不复用相同分轨的硬链接")
     voices = parser.add_mutually_exclusive_group()
-    voices.add_argument("--voice", choices=(*V1_LABELS,*ACTIVE_VOICES,"stage11"),
-                        help="默认 stage15（X 版），缺少权重时依次尝试 stage14（W 版）与 stage06（E 版）。stage11 使用 G 混合组选定模型。"+" ".join(
-                            f"{name}（{label}）" for name, label in VOICE_LABELS.items() if name in ACTIVE_VOICES))
+    voices.add_argument("--voice", type=voice_preset, metavar="MODE",
+                        help="默认 adaptive（自适应气声），airflow（基础气声）用于对照。"
+                             "其他可用模式取决于本机已安装的音色。"
+                             + " ".join(f"{key}（{VOICE_LABELS[value]}）"
+                                        for key, value in list(VOICE_OPTIONS.items())[2:]))
     voices.add_argument("--model", type=Path, help="其他可信 RVC v2 F0 推理权重")
     parser.add_argument("--index", type=Path, help="可信的配套 FAISS 索引，用于自定义模型")
     args = parser.parse_args(argv)
@@ -96,7 +117,7 @@ def args_for(argv=None):
         args.mix_mode = "whole" if args.voice in PERFORMANCE_VOICES else "auto"
     if args.dual_compress:
         if args.mix_mode != "whole":
-            parser.error("双级压缩仅适用于 K 整曲融合")
+            parser.error("双级压缩仅适用于整曲混音")
         args.compress = True
     if args.fullness is None:
         args.fullness = "natural" if args.voice in ("harmonic","silk",*PERFORMANCE_VOICES) else "base"
@@ -111,7 +132,7 @@ def args_for(argv=None):
     if args.voice in PERFORMANCE_VOICES and args.phrasing:
         parser.error("该音色已内置乐句控制，请关闭旧乐句修饰")
     if args.pitch_motion != "legacy" and args.voice != "stage06":
-        parser.error("有声帧差分仅适用于 E 版")
+        parser.error("有声帧差分仅适用于咬字与共鸣模式")
     if args.noise_scale is None:
         args.noise_scale = .66666
     if args.pitch not in ("auto", "octave", "octave9", "post12"):
@@ -300,7 +321,7 @@ def run(args):
         progress(86, f"保持音高，调整共振峰 {args.formant:+g} 半音")
         y = shift_formants(y, args.formant, audio.SR)
     progress(89, "恢复乐句动态与换气，匹配伴奏调性")
-    # E and G already apply their own light guide following and onset guard.
+    # These voices already apply light guide following and onset protection.
     dry = y if args.voice in PERFORMANCE_VOICES else audio.ride_voice(reference, y)
     if args.fullness in ("dynamics","both"):
         from cover.fullness import reshape_dynamics

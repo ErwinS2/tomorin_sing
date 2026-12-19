@@ -1,4 +1,4 @@
-"""Build or serve the G / independent airflow decoder listening test."""
+"""生成或打开咬字与声区、基础气声两套人声的等响试听页。"""
 import argparse
 import hashlib
 import json
@@ -15,7 +15,7 @@ URL = f"http://127.0.0.1:{PORT}/"
 def _tracks(root, record):
     keys = set(record["arms"])
     base._check(keys in ({"G", "W"}, {"G", "W", "B"}) and record["preferred"] == "W",
-                "需要原版 G、双分支 W，可另加 B")
+                "需要咬字与声区和基础气声两组音轨，可另加一组对照")
     # Reuse the same digest, path, sample format and alignment checks as G/V.
     files, playlist = base._tracks(root, record)
     playlist["arms"] = {k: record["arms"][k] for k in ("G", "W", "B") if k in keys}
@@ -29,11 +29,10 @@ def _page(playlist):
     page = base.TEMPLATE.read_text("utf8")
     replacements = {
         "字头试听": "气声盲听",
-        "G · 干声等响": "G · 等响干声",
         "重点字头": "换气与起音",
         "对照方案": "气流解码对照",
-        "<p>每次选一版，与原版 G 在同一位置切换。</p>": """
-  <p id="help">选一版与原版 G 对听。打开盲听后，两边顺序随机。</p>""",
+        "<p>选一个方案，与基准人声原位切换。</p>": """
+  <p id="help">选一版与基准人声对听。打开盲听后，两边顺序随机。</p>""",
         "建议分两遍听": "先听气流，再听转音",
         "先听辅音刚接上元音时，有没有多出一声短促的“滋”或“噼啪”。":
             "吸气和轻声延长时，留意气流里有没有细细的电流声、哨音或断续感。",
@@ -63,7 +62,7 @@ def _page(playlist):
   $("arms").hidden=blind;
   $("help").textContent=blind
     ?"A、B 顺序随机。按 X 原位切换，点击揭晓查看对应版本。"
-    :"选一版与原版 G 对听。打开盲听后，两边顺序随机。";
+    :"选一版与基准人声对听。打开盲听后，两边顺序随机。";
   [...$("spots").children].forEach((btn,j)=>{
     btn.lastChild.textContent=blind?"片段 "+two(j+1):current().spots[j].label;
   });""",

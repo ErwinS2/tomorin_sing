@@ -48,7 +48,7 @@
     <audio id="audio" preload="metadata"></audio>
   </section>
   <section class="card duel">
-   <div class="line"><h2><span data-icon="phones"></span>模型盲听</h2><span class="tag" title="E 咬字与共鸣 · TogetsuDo 经典">E / 网络原版</span><div class="space"></div>
+   <div class="line"><h2><span data-icon="phones"></span>模型盲听</h2><span class="tag" title="咬字与共鸣 / TogetsuDo 网络音色">网络音色对照</span><div class="space"></div>
    <span class="small">+7 半音 · 整曲等响</span></div>
    <div class="albums">
      <a class="album" href="/listen/?song=0&amp;track=mix" aria-label="盲听浪漫血液">
@@ -84,13 +84,13 @@
     </div>
     <div id="voiceShelf" hidden>
       <select id="voice" size="6" aria-label="当前及归档模型"></select>
-      <div class="small">仅列出可用于翻唱的模型。完整清单见项目内的「模型归档」文件夹。</div>
+      <div class="small">仅显示本机已安装且可用的音色。</div>
     </div>
     <label class="label" for="fullness" id="fullnessLabel" hidden>声音方案</label>
     <select id="fullness" disabled hidden>
-      <option value="natural">A 原自然</option>
-      <option value="clean">B 周期与噪声</option>
-      <option value="smooth">C 谐波与清浊</option>
+      <option value="natural">自然</option>
+      <option value="clean">周期与噪声</option>
+      <option value="smooth">谐波与清浊</option>
     </select>
     <label class="label" for="quality">人声分离</label>
     <select id="quality">
@@ -113,16 +113,16 @@
     <div class="two productionModes">
      <label>伴奏移调
       <select id="backingMode" aria-describedby="mixHint" title="伴奏移调和混音方式可独立选择。原调时跳过移调。">
-       <option value="parts" selected>J 分声部升调</option>
-       <option value="smart">保留鼓点 · H 基准</option>
+       <option value="parts" selected>分声部移调</option>
+       <option value="smart">鼓点保护</option>
        <option value="classic">整体移调</option>
       </select>
      </label>
      <label>混音方式
       <select id="mixMode" aria-describedby="mixHint">
-       <option value="whole" selected>K 整曲融合</option>
-       <option value="fusion">H 人声融合</option>
-       <option value="auto">C 基准混音</option>
+       <option value="whole" selected>整曲混音</option>
+       <option value="fusion">人声融合</option>
+       <option value="auto">基础插件混音</option>
        <option value="native">内置自适应</option>
        <option value="classic">原流程</option>
       </select>
@@ -147,7 +147,7 @@
  <section class="card shelf">
    <div class="line archiveHeading"><h2><span data-icon="box"></span>音频归档</h2><span class="badge" id="archiveCount"></span>
     <div class="archiveLinks">
-     <a class="oldLink" href="/listen07/">E / F 整曲盲听<span data-icon="arrow"></span></a>
+     <a class="oldLink" href="/listen07/">咬字与共鸣 / 发声细节<span data-icon="arrow"></span></a>
      <a class="oldLink" href="/compare">历史四模型盲听<span data-icon="arrow"></span></a>
     </div>
    </div>
@@ -170,7 +170,7 @@
    <div id="archiveChapters" role="group" aria-label="合辑分段"></div>
    <div class="actions"><button id="archivePrev"><span data-icon="prev"></span>上一首</button><button id="archiveNext">下一首<span data-icon="next"></span></button></div>
    <a id="archiveDownload" class="wide" hidden download><span data-icon="save"></span>下载原文件</a>
-   <div id="archiveOrigin" class="small"></div>
+   <details id="archiveOrigin" class="small" hidden><summary>原始文件路径</summary><span id="archivePath"></span></details>
   </div>
  </aside>
 </section>

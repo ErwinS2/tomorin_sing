@@ -1,2 +1,3 @@
-# Frozen inference modules and vendored sources are verified byte for byte.
-* -text
+# Model receipts and third-party source checks require byte-exact checkout.
+# Local Windows launchers may keep CRLF without showing false whitespace errors.
+* -text whitespace=cr-at-eol

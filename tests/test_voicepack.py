@@ -34,6 +34,30 @@ def test_restore_idempotent(package):
     assert {key: (vp.ROOT / key).read_bytes() for key in payload} == payload
 
 
+def test_descriptive_archive_names_restore_to_existing_paths(package, monkeypatch):
+    archive, payload = package
+    aliases = {"voice/index": "weights/voice.index", "voice/weight": "weights/singer.pth"}
+    monkeypatch.setattr(vp, "ARCHIVE_NAMES", aliases)
+    with ZipFile(archive, "w") as out:
+        for key in reversed(list(payload)):
+            out.writestr(aliases[key], payload[key])
+    vp.restore(archive)
+    assert {key: (vp.ROOT / key).read_bytes() for key in payload} == payload
+    assert not (vp.ROOT / "weights").exists()
+
+
+def test_partial_rename_is_rejected(package, monkeypatch):
+    archive, payload = package
+    aliases = {"voice/index": "weights/voice.index", "voice/weight": "weights/singer.pth"}
+    monkeypatch.setattr(vp, "ARCHIVE_NAMES", aliases)
+    with ZipFile(archive, "w") as out:
+        out.writestr("weights/voice.index", payload["voice/index"])
+        out.writestr("voice/weight", payload["voice/weight"])
+    with pytest.raises(ValueError, match="文件清单"):
+        vp.restore(archive)
+    assert not vp.ROOT.exists()
+
+
 def test_install_and_offline_reuse(package, monkeypatch):
     archive, payload = package
     calls = []

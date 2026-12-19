@@ -12,8 +12,12 @@
   const pairs = {final:["E","G2"], model:["E","G"], compression:["G","G2"]};
   let mode = "final";
   let versions = latest ? pairs.final : current ? ["E", "C"] : ["E", "F"];
-  let titles = current ? {E:"咬字与共鸣", C:"TogetsuDo"} : {E:"原版基准", F:"实验候选"};
-  const shortName = id => id === "C" ? "经典" : id === "G2" && track === "dry" ? "G" : id;
+  // Keep archive IDs in requests and stored votes, never in the visible labels.
+  const titles = {E:"咬字与共鸣", C:"TogetsuDo", F:"发声细节", G:"咬字与声区", G2:"咬字与声区"};
+  function versionName(id) {
+    if (mode === "compression") return id === "G2" ? "双级压缩" : "单级压缩";
+    return titles[id];
+  }
   const namespace = latest ? "xiaodeng.g.v1" : current ? "xiaodeng.classic.v1" : "xiaodeng.seven.v1";
   let checkedServer = false;
   const songs = [...document.querySelectorAll("[data-song]")];
@@ -24,7 +28,7 @@
   if (studio) {
     document.documentElement.dataset.studio = "";
     $("studioHome").hidden = false;
-    const heading = latest ? "E / G · 整曲盲听" : current ? "模型盲听 · 网络原版对照" : "历史盲听 · E 与 F";
+    const heading = latest ? "整曲盲听 · 模型与压缩" : current ? "模型盲听 · 网络原版对照" : "历史盲听 · 模型对照";
     document.title = heading + " · tomorin_sing";
     document.querySelector(".here").textContent = heading;
     if (latest) {
@@ -88,18 +92,21 @@
   function label(id) {
     if (blind) return "版本 " + (order.indexOf(id) + 1);
     const slot = lastOrder ? "（盲听 " + (lastOrder.indexOf(id) + 1) + "）" : "";
-    return shortName(id) + " · " + titles[id] + slot;
+    const compression = latest && mode === "final" && track === "mix"
+      ? (id === "G2" ? " · 双级压缩" : " · 单级压缩") : "";
+    return versionName(id) + compression + slot;
   }
   function render() {
     buttons.forEach((button, i) => {
-      button.firstElementChild.textContent = blind ? i + 1 : shortName(order[i]);
-      button.lastElementChild.textContent = blind ? "盲听版" : titles[order[i]];
+      button.firstElementChild.hidden = !blind;
+      button.firstElementChild.textContent = blind ? i + 1 : "";
+      button.lastElementChild.textContent = blind ? "盲听版" : versionName(order[i]);
       button.setAttribute("aria-pressed", order[i] === selected);
     });
     $("now").textContent = ready ? label(selected) : "";
     $("blind").textContent = blind ? "揭晓版本" : lastOrder ? "重新盲听" : "随机盲听";
     $("blind").setAttribute("aria-pressed", blind);
-    $("swap").textContent = blind ? "切换 1 / 2" : "切换 " + versions.map(shortName).join(" / ");
+    $("swap").textContent = blind ? "切换 1 / 2" : "切换版本";
     const choice = hideVote ? null : preference;
     $("choice").textContent = choice === "tie" ? "已选 · 听不出差别"
       : choice ? "已选 · " + label(choice)
@@ -521,17 +528,15 @@
     $("title").textContent = name.firstChild.data;
     $("meta").textContent = name.querySelector("small").textContent + "　·　升 7 半音";
     $("voteTitle").textContent = dry ? "干声偏好" : "混音偏好";
-    $("detail").textContent = dry ? "按 X 原位切换。两版干声按整曲匹配响度。" : "按 X 原位切换。同一份 J 伴奏，均采用 K 混音。";
+    $("detail").textContent = dry ? "按 X 键原位切换。两版干声按整曲匹配响度。" : "按 X 键原位切换。两版共用分声部移调伴奏和整曲混音。";
     if (latest) {
       const compression = mode === "compression";
       document.querySelector(".heading img.cover").src = ["/shore.svg","/friends.svg","/romance.svg","/nocturne.svg"][song];
-      titles = dry ? {E:"基准干声",G:"重训干声",G2:"重训干声"} :
-        {E:"J · K 混音", G:compression ? "G 人声 · K" : "J · K 混音", G2:compression ? "G 人声 · 双级 K" : "J · 双级 K"};
       modes.forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === mode));
       tracks.find(b => b.dataset.track === "dry").hidden = compression;
       $("trackKeys").hidden = compression;
-      if (mode === "final" && !dry) $("detail").textContent = "同一份 J 伴奏，对比 E＋K 和 G＋双级 K。";
-      if (compression) $("detail").textContent = "同一份 G 干声、J 伴奏，比较 K 和双级 K。";
+      if (mode === "final" && !dry) $("detail").textContent = "共用分声部移调伴奏，对比两套人声模型及压缩设置。";
+      if (compression) $("detail").textContent = "同一份干声与伴奏，比较单级压缩和双级压缩。";
       $("advice").textContent = compression
         ? "两版共用同一条干声。循环听一句，注意字头冲击、呼吸和尾音的轻重。按 X 原位切换。"
         : "先用干声比较弱字和高音起声，再切回混音。切换对照方式时保留进度和循环区间，每组独立随机编号。";

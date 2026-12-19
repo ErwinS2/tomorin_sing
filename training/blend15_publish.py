@@ -72,7 +72,7 @@ def finish():
         s=read(folder/"等响.json")
         require(s["audit"]==digest(folder/"发声.json"),"验收过期")
         songs.append(s)
-    write(player.HERE/"音轨.json",dict(songs=songs,preferred="X",arms=dict(W="W · 阶段基准",X="X · 学习融合")))
+    write(player.HERE/"音轨.json",dict(songs=songs,preferred="X",arms=dict(W="基础气声",X="自适应气声")))
     player.build()
     print(player.URL)
 

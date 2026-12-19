@@ -5,11 +5,25 @@ from pathlib import Path
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 from assets import ROOT, digest, download
-from cover.v1_infer import BUNDLE, W, X, resolve
+from cover.v1_infer import BUNDLE, AIRFLOW, ADAPTIVE, resolve
 
-RELEASE = "tomorin_sing-v1.0.1-weights.zip"
-URL = "https://github.com/ErwinS2/tomorin_sing/releases/download/v1.0.1/" + RELEASE
-SHA256 = "d101b5904abcc755bb21c550d93b111be84e48ec90736b15a2c2c6d6638105ac"
+RELEASE = "tomorin_sing-v1.0.2-weights.zip"
+URL = "https://github.com/ErwinS2/tomorin_sing/releases/download/v1.0.2/" + RELEASE
+SHA256 = "f03128c6e97bf9444a1dd7d00b2ced89825271c21986eea7bf3baf06c67a692a"
+
+# Release archives use feature names. Preserve the installed paths from earlier
+# versions so existing projects and the model's signed-off checks still work.
+ARCHIVE_NAMES = dict(zip(BUNDLE, (
+    "weights/voice.index",
+    "metadata/selection.json",
+    "metadata/checkpoint.json",
+    "weights/singer.pth",
+    "metadata/airflow.json",
+    "weights/airflow.pt",
+    "metadata/airflow-reference.json",
+    "metadata/balance.json",
+    "weights/balance.pt",
+), strict=True))
 
 # Original v1 receipts are accepted for offline upgrades. Public releases use
 # inference-only receipts, without source identifiers or per-recording metrics.
@@ -56,8 +70,8 @@ def check():
             raise ValueError(f"缺少 {name}，请运行 python voicepack.py --download")
         entries[name] = (path.stat().st_size, digest(path))
     profile(entries)
-    resolve(W)
-    resolve(X)
+    resolve(AIRFLOW)
+    resolve(ADAPTIVE)
 
 
 def export(path):
@@ -72,23 +86,29 @@ def export(path):
 
 def verify(bundle):
     names = bundle.namelist()
-    if len(names) != len(FILES) or set(names) != set(FILES):
+    if len(names) != len(FILES):
+        raise ValueError("音色包文件清单不匹配")
+    if set(names) == set(FILES):
+        paths = {name: name for name in FILES}
+    elif set(ARCHIVE_NAMES) == set(FILES) and set(names) == set(ARCHIVE_NAMES.values()):
+        paths = ARCHIVE_NAMES
+    else:
         raise ValueError("音色包文件清单不匹配")
     entries = {}
     for name in FILES:
-        info = bundle.getinfo(name)
+        info = bundle.getinfo(paths[name])
         sizes = {m[name][0] for m in (PUBLIC, FILES) if name in m}
         if (info.compress_type != ZIP_STORED or info.file_size not in sizes
                 or info.compress_size != info.file_size):
             raise ValueError(f"文件格式或大小异常 {name}")
         with bundle.open(info) as src:
             entries[name] = (info.file_size, hashlib.file_digest(src, "sha256").hexdigest())
-    return profile(entries)
+    return profile(entries), paths
 
 
 def restore(path):
     with ZipFile(path) as bundle:
-        files = verify(bundle)
+        files, paths = verify(bundle)
         missing = []
         for name, (_, sha) in files.items():
             dest = local(name)
@@ -99,7 +119,7 @@ def restore(path):
         for name in missing:
             dest = local(name)
             dest.parent.mkdir(parents=True, exist_ok=True)
-            with bundle.open(name) as src, dest.open("xb") as out:
+            with bundle.open(paths[name]) as src, dest.open("xb") as out:
                 while chunk := src.read(1024 * 1024):
                     out.write(chunk)
     check()
@@ -116,10 +136,10 @@ def install():
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="tomorin_sing · X 与 W 配套权重及索引")
+    parser = argparse.ArgumentParser(description="tomorin_sing · 自适应气声与基础气声的配套权重和索引")
     action = parser.add_mutually_exclusive_group(required=True)
-    action.add_argument("--download", action="store_true", help="下载并校验 GitHub 发布的 X 与 W 音色")
-    action.add_argument("--check", action="store_true", help="核验本机 X 与 W 音色")
+    action.add_argument("--download", action="store_true", help="从 GitHub 下载并校验两种气声模式的配套文件")
+    action.add_argument("--check", action="store_true", help="核验本机歌声模型和检索索引")
     action.add_argument("--export", type=Path, metavar="ZIP", help="新建本机备份，禁止覆盖")
     action.add_argument("--restore", type=Path, metavar="ZIP", help="从音色包恢复缺失文件")
     args = parser.parse_args()
@@ -134,4 +154,4 @@ if __name__ == "__main__":
             check()
     except (OSError, BadZipFile, ValueError, RuntimeError) as exc:
         parser.exit(1, f"操作失败。{exc}\n")
-    print(f"tomorin_sing · X 与 W 校验通过，共 {len(FILES)} 个文件")
+    print(f"tomorin_sing · 自适应气声与基础气声校验通过，共 {len(FILES)} 个文件")

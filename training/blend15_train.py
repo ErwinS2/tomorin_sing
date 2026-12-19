@@ -1,4 +1,4 @@
-"""Supervised learning of W power-ratio changes from aligned real singing only."""
+"""Supervised learning of breath and harmonic power ratios from aligned real singing only."""
 from collections import Counter
 from pathlib import Path
 import sys
@@ -163,7 +163,7 @@ def train():
         if epoch%7==0:
             print(epoch,val,best,flush=True)
             thermal.pause_if_hot(block=True)
-    require("selected" in report,"没有优于 W 的验证轮次")
+    require("selected" in report,"没有优于基础气声的验证轮次")
     model.cpu().load_state_dict(torch.load(PATH,weights_only=True,map_location="cpu"))
     report["sha256"]=digest(PATH)
     for split in ("dev","test"):
@@ -175,7 +175,7 @@ def train():
 def load(device):
     r=read(REPORT)
     require(r["sha256"]==digest(PATH) and r["code"]==digest(Path(x.__file__)) and r["base"]==digest(SEAL),
-            "X 融合器已变化")
+            "自适应气声融合器已变化")
     with torch.random.fork_rng(devices=[]):
         m=x.Mixer()
     m.load_state_dict(torch.load(PATH,map_location="cpu",weights_only=True))

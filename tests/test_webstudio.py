@@ -399,13 +399,14 @@ def test_launcher_skips_studio_without_current_mix_and_backing_modes(monkeypatch
         json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True)).encode(),
         json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True,studio11extra=True)).encode(),
         json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True,studio11extra=True,studio15=True)).encode(),
-        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True,studio11extra=True,studio15=True,displayName='tomorin_sing')).encode()]
+        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True,studio11extra=True,studio15=True,displayName='tomorin_sing')).encode(),
+        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True,studio11extra=True,studio15=True,displayName='tomorin_sing',namedPresets=True)).encode()]
     monkeypatch.setattr(web.http.client, "HTTPConnection", Mock(return_value=conn))
     opened = Mock()
     monkeypatch.setattr(web.webbrowser, "open", opened)
     web.main()
-    assert busy.call_args_list == [call(web.PORT+i) for i in range(8)] + [call(17882),call(17883),call(17884)]
-    opened.assert_called_once_with(f"http://{web.HOST}:17884/")
+    assert busy.call_args_list == [call(web.PORT+i) for i in range(8)] + [call(17882),call(17883),call(17884),call(17885)]
+    opened.assert_called_once_with(f"http://{web.HOST}:17885/")
 
 
 def test_stage07_busy_studio_fallback(monkeypatch):
@@ -451,6 +452,7 @@ def test_local_page_and_post_origin_guards(server):
     assert about["studio11extra"] is True
     assert about["studio15"] is True
     assert about["displayName"] == "tomorin_sing"
+    assert about["namedPresets"] is True
     assert about["studio08"] is True
     assert request(server, "/api/library", headers={"Host": "other.invalid"})[0] == 403
     assert request(server, "/api/library", headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
@@ -591,11 +593,11 @@ def test_optional_harmonic_and_20_epoch_fallback(library, monkeypatch):
         voices = web.variants()
         assert list(voices) == ["harmonic", "silk", "archPitch", "selected"]
         assert voices["harmonic"] == dict(label="多谐波与音区", fixed_rate=True)
-        assert voices["silk"] == dict(label="D 五项联合重训", fixed_rate=True)
+        assert voices["silk"] == dict(label="平滑高音", fixed_rate=True)
         published.setattr(assets, "stage06_preset", lambda checksum: checksum(weights))
         voices = web.variants()
         assert list(voices) == ["harmonic", "silk", "archPitch", "selected", "stage06"]
-        assert voices["stage06"] == dict(label="E 咬字与共鸣 · 20 轮", fixed_rate=True)
+        assert voices["stage06"] == dict(label="咬字与共鸣", fixed_rate=True)
     state.write_text(json.dumps(dict(best=30, best_sha=assets.digest(weights))), "utf8")
     assert list(web.variants()) == ["archPitch"]
 
@@ -773,6 +775,22 @@ def test_full_separation_and_optional_processing(library, monkeypatch):
             parse(quality=retired)
     guide = parse(quality="guide", backing=web.mkid(backing), lead=True, dereverb=True)
     assert guide.quality == "guide" and not guide.lead and not guide.dereverb
+
+
+@pytest.mark.parametrize("preset,label", [
+    ("stage15", "自适应气声"), ("stage14", "基础气声"), ("stage11", "咬字与声区"),
+    ("stage07", "发声细节"), ("stage06", "咬字与共鸣"), ("silk", "平滑高音"),
+])
+def test_archived_take_uses_current_label_without_changing_saved_voice(library, monkeypatch, preset, label):
+    take = web.OUTPUT/"历史作品"
+    take.mkdir()
+    settings = dict(input="原曲.wav", voice_preset=preset, voice="旧的音色名")
+    (take/"处理记录.json").write_text(json.dumps(settings), "utf8")
+    (take/"成品_整曲.wav").write_bytes(tone())
+    monkeypatch.setattr(web, "variants", lambda: {})
+    row, = web.catalog()[0]["history"]
+    assert row["voice_label"] == label
+    assert row["info"] == settings
 
 
 def test_whole_song_in_catalog_and_reuse_mix(library, monkeypatch):

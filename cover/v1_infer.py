@@ -1,11 +1,11 @@
-"""tomorin_sing. Bind the frozen W or X decoder inside one studio worker."""
+"""tomorin_sing. Run either breath mode inside one studio worker."""
 import json
 from unittest.mock import patch
 
 from assets import ROOT, digest
 
-W = "stage14"
-X = "stage15"
+AIRFLOW = "stage14"
+ADAPTIVE = "stage15"
 BUNDLE = (
     "训练记录/数据集10/voice.index",
     "训练记录/架构11/选轮.json",
@@ -21,15 +21,15 @@ BUNDLE = (
 
 def resolve(voice, checksum=True):
     """A cheap availability probe is optional. Always recheck before synthesis."""
-    if voice not in (W, X):
+    if voice not in (AIRFLOW, ADAPTIVE):
         raise ValueError("不支持的 v1 音色")
-    files = [ROOT / p for p in BUNDLE[:6 if voice == W else 9]]
+    files = [ROOT / p for p in BUNDLE[:6 if voice == AIRFLOW else 9]]
     for item in files:
         if not item.is_file():
             raise ValueError(f"缺少 {item.relative_to(ROOT)}。请运行 python voicepack.py --download，详见 README.md。")
     index, selection, receipt, model, meta, air = files[:6]
     if checksum is False:
-        return model, index, dict(experiment=15 if voice == X else 14)
+        return model, index, dict(experiment=15 if voice == ADAPTIVE else 14)
     sha = digest if checksum is True else checksum
     def read(path):
         return json.loads(path.read_text("utf-8"))
@@ -46,9 +46,9 @@ def resolve(voice, checksum=True):
                 and w["model"] == sha(ROOT / "cover/air14.py") and w["sha256"] == sha(air)
                 and all(g["code"][p] == sha(ROOT / p) for p in (
                     "cover/stage11.py", "cover/infer11.py", "training/train11.py"))):
-            raise ValueError("W 模型、底模或索引校验不通过")
+            raise ValueError("基础气声、歌声生成器或检索索引校验不通过")
         stage = dict(spec, experiment=14, voice=voice, air=w["sha256"], air_epoch=w["selected"])
-        if voice == X:
+        if voice == ADAPTIVE:
             seal, data, weights = files[6:]
             mix = read(data)
             frozen = read(seal)
@@ -56,7 +56,7 @@ def resolve(voice, checksum=True):
                     and frozen["base"] == spec and mix["code"] == sha(ROOT / "cover/blend15.py")
                     and frozen["files"]["cover/air14_dual.py"] == sha(ROOT / "cover/air14_dual.py")
                     and frozen["files"][BUNDLE[5]] == w["sha256"]):
-                raise ValueError("X 版融合器或 W 基准校验不通过")
+                raise ValueError("自适应气声融合器或基础气声校验不通过")
             stage.update(experiment=15, mixer=mix["sha256"], mixer_epoch=mix["selected"])
         return model, index, stage
     except (TypeError, KeyError, json.JSONDecodeError) as exc:
@@ -78,7 +78,7 @@ def synthesize(voice, x, pitch, cuts, plan, device, rate, guide, progress):
         refined, _ = infer11.refine_pitch(x, pitch)
         decoder = air14_train.load(device)
         air = dual.Air(decoder, guide, refined, device)
-        if voice == X:
+        if voice == ADAPTIVE:
             source = blend15.Guide(guide, refined, decoder, device)
             mixer = blend15_train.load(device)
         torch.manual_seed(2026)
@@ -101,7 +101,7 @@ def synthesize(voice, x, pitch, cuts, plan, device, rate, guide, progress):
                     raise ValueError("气流分支被重复调用")
                 raw, curves = tract(*args)
                 y = dual.fuse(raw, target, *air.span(max(0, start-4), n))
-                if voice == X:
+                if voice == ADAPTIVE:
                     y, _ = blend15.rebalance(y, target, source.span(start, n), mixer)
                 used = True
                 return y, curves

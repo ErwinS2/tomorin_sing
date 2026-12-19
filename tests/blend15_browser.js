@@ -56,7 +56,13 @@ const assert = require("node:assert/strict");
     assert(await page.isVisible("#downloads"));
     assert(await page.isVisible("#arms"));
     assert.equal(await pressed("#a"), "true");
-    assert.deepEqual(await page.locator("#arms em").allTextContents(), ["W", "X"]);
+    assert.deepEqual(await page.locator("#arms em").allTextContents(), ["01", "02"]);
+    const names = ["基础气声", "自适应气声"];
+    assert.deepEqual(await page.locator("#downloads a").allTextContents(), names);
+    assert.deepEqual(await page.locator("#sides .side span").allTextContents().then(xs => xs.sort()), [...names].sort());
+    for (const [j, name] of names.entries()) {
+      assert((await page.getAttribute("#file" + j, "download")).endsWith(" +7 " + name + ".wav"));
+    }
     await page.click("#loop");
     assert.equal(await page.textContent("#interval"), "整曲");
     assert(!await page.isVisible("#again"));
@@ -74,10 +80,11 @@ const assert = require("node:assert/strict");
       assert.deepEqual(pair[0], pair[1]);
       assert(pair[0][0] > 60 * 44100);
       const count = await page.evaluate(() => window.trials.length);
-      for (const [j, arm] of ["W", "X"].entries()) {
+      for (const [j, name] of names.entries()) {
         await page.locator("#arms button").nth(j).click();
-        assert.equal(await page.textContent('#arms button[aria-pressed=true] em'), arm);
+        assert.equal(await page.textContent('#arms button[aria-pressed=true]'), "0" + (j + 1) + name);
         const selected = await page.textContent('#sides button[aria-pressed=true] span');
+        assert.equal(selected, name);
         assert.equal("下载" + selected, await page.getAttribute("#file" + j, "title"));
       }
       assert.equal(await page.evaluate(() => window.trials.length), count);
@@ -95,7 +102,7 @@ const assert = require("node:assert/strict");
         await spots.first().click();
         assert.equal(await page.textContent("#interval"), "整曲");
       }
-      console.log(await page.textContent("#title"), await page.textContent("#end"), "W / X");
+      console.log(await page.textContent("#title"), await page.textContent("#end"), names.join(" / "));
     }
     for (const width of [375, 780, 1280]) {
       await page.setViewportSize({width, height: 850});

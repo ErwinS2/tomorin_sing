@@ -1,4 +1,5 @@
 @echo off
+title tomorin_sing - Web Studio
 setlocal DisableDelayedExpansion
 set "song=%~f1"
 cd /d "%~dp0" || exit /b 1

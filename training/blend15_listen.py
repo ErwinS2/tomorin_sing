@@ -1,4 +1,4 @@
-"""Build or serve the matched W and X listening set without changing the W archive."""
+"""生成或打开基础气声与自适应气声的等响试听页，保留原始归档。"""
 import argparse
 import hashlib
 import json
@@ -21,7 +21,7 @@ def _tracks(root, record):
     arms = record["arms"]
     base._check(set(arms) == set(PAIR) and record["preferred"] == "X"
                 and all(isinstance(v, str) and v.strip() for v in arms.values())
-                and len(record["songs"]) == 4, "需要四首 W 与 X 的整曲对照")
+                and len(record["songs"]) == 4, "需要四首基础气声与自适应气声的整曲对照")
     verified, songs = {}, []
     for i, song in enumerate(record["songs"]):
         duration = song["seconds"]
@@ -52,10 +52,9 @@ def _page(playlist):
     page = air._page(None).decode("utf8")
     edits = {
         "气声盲听": "气实融合盲听",
-        "G · 等响干声": "W / X · 等响干声",
         "换气与起音": "重点乐句",
         "气流解码对照": "气声与实声",
-        "选一版与原版 G 对听。打开盲听后，两边顺序随机。":
+        "选一版与基准人声对听。打开盲听后，两边顺序随机。":
             "点击版本原位切换。开启盲听后，A、B 随机分配。",
         "按 X 原位切换": "按 X 键原位切换",
         "先听气流，再听转音": "先听气息，再听换声",
@@ -63,7 +62,6 @@ def _page(playlist):
             "带音高的气声里，听旋律是否清楚，气息有没有细碎的电流声。",
         "气声转成实声时，听衔接是否平滑，字头、气息和元音厚度是否保留。":
             "轻高音和假声段，听气声转实声时是否连贯，音色有没有突然变薄或发紧。",
-        'id="file0" download>G</a>': 'id="file0" download>W</a>',
         'const variants=Object.keys(arms).filter(k=>k!=="G");':
             'const variants=Object.keys(arms).filter(k=>k!=="W");',
         'keys=()=>["G",key]': 'keys=()=>["W",key]',
@@ -73,14 +71,12 @@ def _page(playlist):
         'press($("blind"),blind);': '''
   [...$("arms").children].forEach((b,j)=>press(b,!blind&&selected()===j));
   press($("blind"),blind);''',
-        '''variants.forEach(k=>{
+        '''variants.forEach((k,j)=>{
   const b=button("arms",()=>{
     if(key===k)return;
     const resume=playing;stop();key=k;shuffle();load(resume);
   });''': '''keys().forEach((k,j)=>{
   const b=button("arms",()=>select(j^flip));''',
-        'b.append(label,arms[k],check);':
-            r'b.append(label,arms[k].replace(/^[WX]\s*[·-]\s*/,""),check);',
     }
     for old, new in edits.items():
         base._check(old in page, "试听模板已变化，请核对 " + old)
@@ -121,7 +117,7 @@ def serve():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build", action="store_true", help="验收 W / X 音轨并生成离线试听页")
+    parser.add_argument("--build", action="store_true", help="验收音轨并生成离线试听页")
     if parser.parse_args().build:
         build()
         print(HERE / "index.html")

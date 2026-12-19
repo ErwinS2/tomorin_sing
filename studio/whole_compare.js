@@ -2,7 +2,7 @@
   "use strict";
   const $ = id => document.getElementById(id);
   const buttons = [...$("versions").querySelectorAll("button")];
-  const versions = ["H", "K"], titles = {H: "基准混音", K: "新融合混音"};
+  const versions = ["H", "K"], titles = {H: "人声融合", K: "整曲混音"};
   const rate = 44100, audio = {}, revision = [];
   const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
   const round = t => Math.round(rate * t) / rate;
@@ -19,18 +19,19 @@
   function label(id) {
     if (blind) return "版本 " + (order.indexOf(id) + 1);
     const slot = lastOrder ? "（盲听 " + (lastOrder.indexOf(id) + 1) + "）" : "";
-    return id + " · " + titles[id] + slot;
+    return titles[id] + slot;
   }
   function render() {
     buttons.forEach((button, i) => {
-      button.firstElementChild.textContent = blind ? i + 1 : order[i];
+      button.firstElementChild.hidden = !blind;
+      button.firstElementChild.textContent = blind ? i + 1 : "";
       button.lastElementChild.textContent = blind ? "盲听版" : titles[order[i]];
       button.setAttribute("aria-pressed", order[i] === selected);
     });
     $("now").textContent = label(selected);
     $("blind").textContent = blind ? "揭晓版本" : lastOrder ? "重新盲听" : "随机盲听";
     $("blind").setAttribute("aria-pressed", blind);
-    $("swap").textContent = blind ? "切换 1 / 2" : "切换 H / K";
+    $("swap").textContent = blind ? "切换 1 / 2" : "切换混音";
     const choice = hideVote ? null : preference;
     $("choice").textContent = choice === "tie" ? "已选 · 听不出差别"
       : choice ? "已选 · " + label(choice)

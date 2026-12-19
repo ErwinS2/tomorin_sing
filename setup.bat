@@ -1,4 +1,5 @@
 @echo off
+title tomorin_sing - Setup
 setlocal
 cd /d "%~dp0" || exit /b 1
 set "PYTHONUTF8=1"
@@ -16,7 +17,7 @@ set "PY=.venv\Scripts\python.exe"
 "%PY%" -m training.sep_post --download || goto error
 "%PY%" -m training.fetch_backing || echo Optional drum model unavailable. Spectral protection will be used.
 "%PY%" -m pip check || goto error
-echo Installation complete.
+echo Installation complete. Start tomorin_sing.bat to open the studio.
 pause
 exit /b 0
 :error

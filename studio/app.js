@@ -50,8 +50,8 @@ function populate(){
 const voiceText=k=>lib.voices[k]?.label||'暂无可用音色';
 const harmonicLabels=new Map(Array.from($('fullness').options,o=>[o.value,o.textContent]));
 const fullnessLabels=new Map([['base','现状'],['dynamics','自主力度'],['source','声源饱满'],['both','两者组合']]);
-const silkLabels=new Map([['natural','D 五项联合重训']]);
-const studioVoices=new Map([['stage15','X'],['stage14','W'],['stage06','E']]);
+const silkLabels=new Map([['natural','平滑高音']]);
+const studioVoices=new Set(['stage15','stage14','stage06']);
 const naturalLabels=new Map([['natural','自然 · 内置乐句规划']]);
 const voiceLevels=new Map([['harmonic',harmonicLabels],['silk',silkLabels],['archPitch',fullnessLabels],
  ...Array.from(studioVoices.keys(),key=>[key,naturalLabels])]);
@@ -78,9 +78,8 @@ $('modelArchive').onclick=()=>{
 function updateVoice(){
  const preset=val('voice'), hasLevels=voiceLevels.has(preset);
  $('voiceLabel').textContent=(!preset||preset.startsWith('run')||preset==='classic'?'':'高松灯 · ')+voiceText(preset);
- const primary=studioVoices.get($('voice').options[0]?.value);
  $('modelArchive').textContent=$('voiceShelf').hidden?'模型归档':$('voice').selectedIndex===0?'收起归档':
-   primary?'回到 '+primary+' 版':'回到默认';
+   '回到默认音色';
  options('fullness',Array.from(levelsFor(preset)),hasLevels?val('fullness'):'base');
  $('fullness').disabled=!hasLevels;
  $('fullness').hidden=$('fullnessLabel').hidden=!hasLevels||levelsFor(preset).size===1;
@@ -91,7 +90,7 @@ function updateVoice(){
   slider.value=slider.dataset.previous;delete slider.dataset.previous;slider.oninput()
  }
  slider.disabled=fixed;
- slider.title=fixed?'该实验按 52% 检索率训练和验证':'';
+ slider.title=fixed?'该音色的检索率固定为 52%':'';
  slider.closest('.range').hidden=fixed;
  $('rateNote').hidden=!fixed;
  $('rateNote').textContent='固定索引率 '+slider.value+'%';
@@ -100,7 +99,7 @@ function voiceOf(h){
  const i=h.info,k=i.voice_preset;
  if(['selected','high','pure20','focus20'].includes(k))return i.voice?.split(' RVC')[0]||voiceText(k);
  if(k==='custom')return i.voice.split('.')[0];
- return lib.voices[k]?voiceText(k):(i.voice?.split(' RVC')[0]||'历史版本')
+ return lib.voices[k]?voiceText(k):(h.voice_label||i.voice?.split(' RVC')[0]||'历史版本')
 }
 async function loadLibrary(focus){
  const saved=val('song'),was=active,oldVoice=val('voice');
@@ -218,7 +217,7 @@ function item(label,desc,playing,fn){
 function takeSettings(i){
  const full=i.quality==='full';
  const name=({full:'完整流程',seven:'七模型',guide:'独立导唱'})[i.quality]||'历史分轨';
- const mode=retiredRich(i)?'旧版饱满':i.voice_preset==='harmonic'?harmonicLabels.get(i.fullness||'natural'):
+ const mode=retiredRich(i)?'饱满':i.voice_preset==='harmonic'?harmonicLabels.get(i.fullness||'natural'):
    i.voice_preset==='archPitch'?fullnessLabels.get(i.fullness||'base'):'';
  const mix=savedMode('mixMode',i.mix_mode).textContent;
  const backing=i.backing_semitones?backingLabel(i):'';
@@ -229,7 +228,7 @@ function savedMode(id,value){
 }
 function backingLabel(i){
  if(i.backing_semitones===0)return '伴奏原调';
- return i.backing_mode==='smart'?'保留鼓点':savedMode('backingMode',i.backing_mode).textContent
+ return savedMode('backingMode',i.backing_mode).textContent
 }
 function productionNote(i){
  const note=$('productionNote');
@@ -323,11 +322,11 @@ function scope(){
  $('scope').textContent=($('clip').checked?'处理片段':'本机处理')+'  ·  44.1 kHz / 24 bit WAV'
 }
 function mixHint(){
- const backing=val('backingMode')==='parts'?'J 在一次伴奏分析中获取多个声部，原调时跳过。':'';
+ const backing=val('backingMode')==='parts'?'分声部移调只做一次伴奏分析，保持原调时跳过。':'';
  $('mixHint').textContent=backing+({
   fusion:'优先使用本机插件匹配乐句音量和空间感。插件不可用时改用内置处理。',
-  whole:'沿用 H 的本机插件，按乐句调整人声远近、伴奏避让和混响。插件不可用时改用内置处理。',
-  auto:'沿用 C 版插件混音。插件不可用时改用内置处理。',
+  whole:'整曲混音按乐句调整人声音量、伴奏和混响。插件不可用时改用内置处理。',
+  auto:'基础插件混音可处理齿音、压缩和混响。插件不可用时改用内置处理。',
   native:'根据人声自动调整内置效果。',
   classic:'沿用原来的混音处理。'
  })[val('mixMode')]
@@ -352,7 +351,7 @@ function apply(h){
  }else{$('sections').value='';if(i.quality==='guide')$('backing').value=''}
  scope();
  const changed=!['full','seven','guide'].includes(i.quality);
- toast(['已套用参数',retiredRich(i)&&'旧版饱满档已停用，改用 A 原自然',changed&&'旧版分离已停用，改用完整流程',legacy&&'旧版升八度改为模型直接 +12 半音'].filter(Boolean).join('，'))
+ toast(['已套用参数',retiredRich(i)&&'饱满档已停用，改用自然档',changed&&'原分离方式已停用，改用完整流程',legacy&&'升八度已改为模型直接 +12 半音'].filter(Boolean).join('，'))
 }
 function resetMix(){
  const stage=studioVoices.has(val('voice'));
@@ -571,8 +570,8 @@ async function listenHome(){
  while(shelf.children.length<albums.length)shelf.append(shelf.firstElementChild.cloneNode(true));
  document.querySelector('#nav a').href=root;
  const tag=document.querySelector('.duel .tag');
- tag.textContent=ready?'E / G':'E / 网络原版';
- tag.title=ready?'整曲成品 · 同混音对比模型 · 同人声对比压缩':'E 咬字与共鸣 · TogetsuDo 经典';
+ tag.textContent=ready?'音色与压缩':'网络音色对照';
+ tag.title=ready?'同一混音下比较音色，或同一人声下比较压缩效果':'咬字与共鸣 / TogetsuDo 网络音色';
  all('.duel .album').forEach((a,i)=>{
    const [name,artist,cover]=albums[i];
    a.href=root+'?song='+i+'&track=mix';
@@ -582,7 +581,7 @@ async function listenHome(){
    a.querySelector('img').src='/'+cover+'.svg';
  });
  if(ready && !listen11){
-   const a=make('a','oldLink','E / 网络原版'),arrow=make('span');
+   const a=make('a','oldLink','网络音色对照'),arrow=make('span');
    a.id='classicListen';a.href='/listen/';icon(arrow,'arrow');a.append(arrow);
    document.querySelector('.archiveLinks').prepend(a)
  }else if(!ready) $('classicListen')?.remove();
@@ -592,12 +591,10 @@ async function listenHome(){
 $('help').onclick=()=>dialog('使用说明',[
  '点击曲名切换歌曲，或把本机音频拖到播放区。已生成的版本可按当前时间切换，点「套用参数」恢复设置。',
  '默认用七模型提取人声，再分主唱、去混响。选「Ugamii 七模型」可分别开关后两步。成品混响单独调节，设为 0 可关闭。',
- '优先使用 X 版，其次为 W、E 版，默认搭配「J 分声部升调」和「K 整曲融合」。要复听上一版混音，请保留音色与伴奏设置，选择「H 人声融合」。实际使用的插件会列在翻唱作品中。',
- '点击「模型归档」可临时使用 W 版、网络原版或其他历史音色。回到默认音色时保留当前设置，点「重置」同时恢复翻唱设置。历史作品仍可套用原参数。',
- '新翻唱默认升 5 个半音。「试听 20 秒」从当前播放位置生成新版本。'+(listen11?
- '模型盲听提供《搁浅》《普通朋友》'+(listen11extra?'《浪漫血液》《黑色幽默》':'')+'升 7 半音等响对照。可比较整曲成品，固定 K 混音对比 E 与 G，或固定 G 人声单独对比双级压缩。按 X 原位切换。历史整曲对照在音频归档。':
- '模型盲听对比 E 和最初的网络版 TogetsuDo 经典。人声与 J 伴奏均升 7 半音，干声与 K 混音分别等响。按 X 原位切换。E / F 整曲对照已移入音频归档。'),
- '音频归档可搜索旧实验、作品与分轨。需要沿用参数时，请到「翻唱作品」选「历史版本」。',
+ '新任务优先使用「自适应气声」。在「模型归档」中可切换至「基础气声」等音色。切换音色会保留其他设置，点「重置」可恢复初始参数。',
+ '分声部移调只分析一次伴奏，保持原调时跳过。整曲混音按乐句调整人声音量、伴奏和混响。使用的插件会列在「翻唱作品」中。',
+ '新任务预设升 5 个半音。点「试听 20 秒」从当前播放位置生成片段。',
+ '在「模型盲听」中按 X 可在同一位置切换音轨。「音频归档」可搜索历史作品与分轨。要沿用参数，请到「翻唱作品」选「历史版本」。',
  '素材库可导入、试听和筛选歌声。模型训练支持自动重复多轮、保存每次权重并对照《茜》。',
  '歌曲在本机处理。成品和分轨位于项目的「输出」目录。关闭标签不会停止训练，右上角电源键可关闭本地服务。'
 ].join('\n\n'));

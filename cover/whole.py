@@ -1,7 +1,7 @@
-"""K. Phrase balance, centre masking and depth on the floating-point H stems.
+"""Full-song mix with phrase balance, centre masking and depth on floating-point stems.
 
 All level controls operate at 100 Hz. Only measured level differences are
-transferred from the original vocal. Never use the mastered H file as input.
+transferred from the original vocal. Never use the mastered mix as input.
 """
 from copy import deepcopy
 
@@ -56,7 +56,7 @@ def perspective(direct, back, guide, song, lead):
         trust = np.clip((-spread-4.)/7., .2, 1.)
         ref = trust * (h.relative(orig, music)-gap).clip(-4., 4.)
     # Scale the original's influence down on wide or doubled passages. Keep
-    # long-term and phrase controls separate from H's syllable-scale actions.
+    # long-term and phrase controls separate from syllable-scale actions.
     long = (.32*_median(ref, valid) - .16*room_bias).clip(-1.15, .95)
     local = p.smooth(ref*valid*.14 - extreme*active*.07, 49).clip(-.52, .44)
     gate = p.smooth(maximum_filter1d(active.astype("f"), 31), 19)
@@ -85,7 +85,7 @@ def spacing(direct, back, active):
         s = h.envelope(p.filt(direct, (lo, hi)), 8)
         evidence = (np.clip((h.relative(s, v)+24.)/12., 0., 1.)
                     * np.clip((h.relative(m, b)+26.)/14., 0., 1.))
-        # If the singer already dominates, relax some of H's centre cut in
+        # If the singer already dominates, relax some of the vocal mix's centre cut in
         # the presence region. Never raise the full band or the stereo sides.
         change = np.clip(.125*(h.relative(s, m)-target), -cap, .45 if lo > 1000 else 0.)
         db = p.smooth(change*support*evidence, 11) * (1.-.85*p.smooth(attack, 2))
@@ -95,7 +95,7 @@ def spacing(direct, back, active):
 
 
 def space_gain(direct, ride, depth, active):
-    """Reuse both existing H returns as a single stereo bus. Follow the
+    """Reuse both existing reverb returns as a single stereo bus. Follow the
     previous phrase into rests, but leave the next onset clear."""
     v = h.envelope(direct, 2.5)
     word = np.clip((h.relative(v, _anchor(v))+27.)/16., 0., 1.)
@@ -138,7 +138,7 @@ def finish(song, guide, lead, wet, direct, back, production, vocal_db, room):
 def render(song, band, dry, guide, hz, steps, vocal_db, room, *, compress=False,
            mode="whole", original_lead=None):
     if mode != "whole":
-        raise ValueError("需要 K 整曲融合模式")
+        raise ValueError("需要整曲混音模式")
     _, wet, direct, back, metrics = h.render(
         song, band, dry, guide, hz, steps, vocal_db, room, compress=compress,
         original_lead=original_lead)

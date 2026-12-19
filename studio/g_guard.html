@@ -142,7 +142,7 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;margin
 </style>
 </head>
 <body>
-<header><div class="frame row"><img id="logo" alt=""><b>tomorin_sing</b><span>字头试听</span><small class="push">G · 干声等响</small></div></header>
+<header><div class="frame row"><img id="logo" alt=""><b>tomorin_sing</b><span>字头试听</span><small class="push">整曲干声等响</small></div></header>
 <main class="frame">
 <nav id="songs" aria-label="对照曲目"></nav>
 <div class="grid">
@@ -176,14 +176,14 @@ footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;margin
 </section>
 <aside>
   <h2>对照方案</h2>
-  <p>每次选一版，与原版 G 在同一位置切换。</p>
+  <p>选一个方案，与基准人声原位切换。</p>
   <div id="arms"></div>
   <div class="notes">
     <b>建议分两遍听</b>
     <p>先听辅音刚接上元音时，有没有多出一声短促的“滋”或“噼啪”。</p>
     <p>再听这个字有没有变轻、变糊，特别留意弱字和气声。</p>
   </div>
-  <div class="row" id="downloads"><small>整曲 WAV</small><a id="file0" download>G</a><a id="file1" download></a></div>
+  <div class="row" id="downloads"><small>整曲 WAV</small><a id="file0" download></a><a id="file1" download></a></div>
 </aside>
 </div>
 <div class="row" id="local" hidden><span id="localNote">本地文件采用双播放器。选择整个试听文件夹，可启用精确同步和波形显示。</span>
@@ -225,6 +225,8 @@ function button(root,fn){
   const b=document.createElement("button");b.onclick=fn;$(root).append(b);return b;
 }
 const {songs,arms,preferred}=manifest;
+// Keep archive keys and filenames intact, including older manifests with coded labels.
+const names={...arms,G:"咬字与声区",T:"字头局部降噪",W:"基础气声",X:"自适应气声"};
 const variants=Object.keys(arms).filter(k=>k!=="G");
 const params=new URLSearchParams(location.search);
 let i=clamp(Math.floor(Number(params.get("song"))||0),0,songs.length-1);
@@ -237,7 +239,7 @@ let files=null,buffers=null,ctx=null,decoder=null,job=null,run=null,peaks=null,m
 const fallback=()=>local&&!files;
 function updateSides(){
   ["a","b"].forEach((id,n)=>{
-    $(id).querySelector("span").textContent=blind?"盲听":arms[keys()[n^flip]];
+    $(id).querySelector("span").textContent=blind?"盲听":names[keys()[n^flip]];
     press($(id),n===slot);
   });
   press($("blind"),blind);
@@ -286,8 +288,8 @@ function render(){
   });
   $("spots").parentElement.hidden=!song.spots?.length;
   keys().forEach((k,j)=>{
-    const a=$("file"+j);a.href=song.files[k];a.download=song.title+" +7 "+k+".wav";a.replaceChildren(icon("download"),k);
-    a.title="下载"+arms[k];
+    const a=$("file"+j);a.href=song.files[k];a.download=song.title+" +7 "+names[k]+".wav";a.replaceChildren(icon("download"),names[k]);
+    a.title="下载"+names[k];
   });
   updateSides();markLoop();setPosition(pos);
 }
@@ -502,13 +504,13 @@ songs.forEach((song,j)=>{
   const line=document.createElement("div"),duration=document.createElement("small");duration.textContent=stamp(song.seconds);
   line.append(song.title,duration);b.append(img,line);
 });
-variants.forEach(k=>{
+variants.forEach((k,j)=>{
   const b=button("arms",()=>{
     if(key===k)return;
     const resume=playing;stop();key=k;shuffle();load(resume);
   });
-  const label=document.createElement("em"),check=icon("check");check.classList.add("push");label.textContent=k;
-  b.append(label,arms[k],check);
+  const label=document.createElement("em"),check=icon("check");check.classList.add("push");label.textContent=two(j+1);
+  b.append(label,names[k],check);
 });
 $("a").onclick=()=>select(0);$("b").onclick=()=>select(1);
 $("swap").onclick=()=>select(1-slot);

@@ -31,7 +31,7 @@ const fusion=process.argv.includes("--fusion");
   assert.equal(await page.inputValue("#mixMode"),"fusion");
   assert.ok(!(await page.textContent("#mixHint")).includes("一次伴奏分析"));
   await page.selectOption("#mixMode","auto");
-  assert.ok((await page.textContent("#mixHint")).includes("C 版"));
+  assert.ok((await page.textContent("#mixHint")).includes("基础插件混音"));
   await page.selectOption("#mixMode","native");
   await page.uncheck("#compress");
   await page.click("#reset");

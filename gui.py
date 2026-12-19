@@ -29,16 +29,17 @@ BG, CARD, FIELD = "#0E121B", "#171D29", "#0F141F"
 TEXT, SOFT, DIM = "#EFF4FC", "#A3B1C7", "#6E7E96"
 MINT, GOLD = "#67E3C0", "#FFC088"
 QUALITY = {"full": "完整", "seven": "七模型", "guide": "导唱"}
-BACKING_MODES = {"parts": "J 分声部升调", "smart": "保留鼓点 · H 基准", "classic": "整体移调"}
-PLUGIN_MIX_MODES = {"fusion": "H 人声融合", "whole": "K 整曲融合", "auto": "C 基准混音"}
+BACKING_MODES = {"parts": "分声部移调", "smart": "鼓点保护", "classic": "整体移调"}
+PLUGIN_MIX_MODES = {"fusion": "人声融合", "whole": "整曲混音", "auto": "基础插件混音"}
 BUILTIN_MIX_MODES = {"native": "内置自适应", "classic": "原流程"}
 MIX_MODES = {**PLUGIN_MIX_MODES, **BUILTIN_MIX_MODES}
 FULLNESS = {"base": "现状", "dynamics": "自主力度", "source": "声源饱满", "both": "两者组合"}
-HARMONIC_LEVELS = {"natural": "A 原自然", "clean": "B 周期与噪声", "smooth": "C 谐波与清浊"}
+HARMONIC_LEVELS = {"natural": "自然", "clean": "周期与噪声", "smooth": "谐波与清浊"}
 VOICE_LEVELS = {"harmonic": HARMONIC_LEVELS, "silk": {"natural": VOICE_LABELS["silk"]},
                 "archPitch": FULLNESS, **{key: {"natural": "自然 · 内置乐句规划"} for key in STUDIO_VOICES}}
 OPTIONAL_VOICES = ("harmonic", "silk", *STUDIO_VOICES, "classic")
 CLASSIC_LABEL = "TogetsuDo · 网络原版"
+HISTORY_LABELS = {**VOICE_LABELS, "stage07": "发声细节", "classic": CLASSIC_LABEL}
 CLASSIC_PAIR = ("tomori/tomori.pth", "tomori/tomori.index")
 
 
@@ -69,7 +70,7 @@ def saved_modes(info):
 
 def production_note(info):
     backing, mix = saved_modes(info)
-    label = "保留鼓点" if backing == "smart" else BACKING_MODES[backing]
+    label = BACKING_MODES[backing]
     parts = ["伴奏原调" if info.get("backing_semitones") == 0 else label, MIX_MODES[mix]]
     status = info.get("production")
     if isinstance(status, dict):
@@ -160,7 +161,7 @@ def command(song, quality, pitch, gain, index_rate, lead, clip=None, *,
     if fullness != "base" and voice not in VOICE_LEVELS:
         raise ValueError("自主力度和声源饱满仅适用于「连续音高与清浊」。")
     if voice in VOICE_LEVELS and index_rate != .52:
-        raise ValueError("该实验模型使用固定 52% 检索率。")
+        raise ValueError("该音色的检索率固定为 52%。")
     if backing is not None:
         # The CLI detects an independent guide from --backing. Ignore stale UI switches.
         quality, lead, dereverb = "full", False, False
@@ -635,7 +636,7 @@ class Studio(tk.Tk):
         mix = self.mix_mode.get()
         tip = "优先用本机插件，不可用时改用内置处理" if mix in PLUGIN_MIX_MODES else ""
         if mix == "whole":
-            tip = "沿用 H 插件，按乐句调整人声、避让和混响"
+            tip = "按乐句调整人声音量、伴奏和混响"
         self.mix_tip.configure(text=tip)
         quality = self.quality.get()
         self.lead_switch.configure(state="disabled" if busy or quality == "full" else "normal")
@@ -788,7 +789,7 @@ class Studio(tk.Tk):
                 if re.search(r"_\d{8}_\d{6}_\d{6}$", title):
                     title = f"{Path(info['input']).stem[:14]}   {title[-13:-11]}:{title[-11:-9]}"
                 preset = saved_preset(info)
-                badge = "自训" if preset == "local" else VOICE_LABELS.get(preset)
+                badge = "自训" if preset == "local" else HISTORY_LABELS.get(preset)
                 if badge and badge not in title:
                     title = f"{badge}  {title}"
                 mm, ss = divmod(int(info["duration_seconds"]), 60)
@@ -798,14 +799,14 @@ class Studio(tk.Tk):
                 mode = info.get("fullness", "base")
                 levels = VOICE_LEVELS.get(preset, FULLNESS)
                 if preset == "harmonic" and mode == "rich":
-                    title = "旧版饱满 · " + title
+                    title = "饱满 · " + title
                 elif mode in levels and mode != "base" and len(levels) > 1:
                     title = levels[mode] + " · " + title
                 backing, mix = saved_modes(info)
                 if mix in PLUGIN_MIX_MODES:
                     title = MIX_MODES[mix] + " · " + title
                 if info["backing_semitones"] and backing != "classic":
-                    title = ("J 分声部" if backing == "parts" else "保留鼓点") + " · " + title
+                    title = BACKING_MODES[backing] + " · " + title
                 values = ("  " + title, QUALITY.get(info["quality"], "自选"), *shifts,
                           f"{formant:+.1f}" if formant else "—", f"{mm:02d}:{ss:02d}")
             except (OSError, ValueError, TypeError, KeyError):
@@ -883,9 +884,9 @@ class Studio(tk.Tk):
         same = Path(self.song.get()).name == info["input"] and self.source.get() == "song"
         if same and self.scope.get() == "full" and info["offset_seconds"] == 0 and info.get("full_song", True):
             self.sections.set(", ".join(f"{a:g}-{b:g}" for a, b in info.get("instrumental_sections_seconds", [])))
-        hint = "已套用参数，保留当前文件与范围" if info["quality"] in QUALITY else "旧版分离已停用，改用完整流程"
+        hint = "已套用参数，保留当前文件与范围" if info["quality"] in QUALITY else "原分离方式已停用，改用完整流程"
         if preset == "harmonic" and mode == "rich":
-            hint = "旧版饱满档已停用，改用 A 原自然"
+            hint = "饱满档已停用，改用自然档"
         self.set_progress(0, hint + ("，请核对纯伴奏段" if self.sections.get() else ""))
         self.sync()
 
@@ -903,15 +904,14 @@ class Studio(tk.Tk):
             "先选歌曲，建议从带主唱的片段试听 20 到 40 秒。\n"
             "若有对齐的清唱和伴奏，可切到「导唱＋伴奏」。\n\n"
             "完整流程先用七模型提取人声，再分主唱并去混响。选择七模型可单独开关后两步。\n"
-            "优先使用 X 版，其次为 W、E 版，默认搭配 J 分声部升调与 K 整曲融合。\n"
-            "要复听上一版混音，请选择「H 人声融合」。\n"
-            "J 在同一遍伴奏分析中获取多个声部，伴奏原调时自动跳过。\n"
+            "新任务优先使用「自适应气声」。在「模型归档」中可切换至「基础气声」等音色。\n"
+            "分声部移调只分析一次伴奏，保持原调时跳过。\n"
+            "整曲混音会按乐句调整人声音量、伴奏和混响。\n"
             "成品混响可独立调整到 0。选择连续音高与清浊，可对照四种饱满度方案。\n"
-            "D 五项联合重训是独立模型，验收通过后显示。需要回退时选择联合精训第 20 轮。\n"
             "自动优化导唱、弱唱补偿和轻压缩可分别开关。\n"
             "人声升八度适合低音男声，保持伴奏原调。手动 +2 会同时移调伴奏。\n"
             "共振峰只调音色，0 为关闭。高音偏薄可试 −1.0 半音，偏暗可试 +1.0 半音。\n"
-            "实验音色的索引率固定为 52%，联合精训可手动调节。\n\n"
+            "自适应气声和基础气声的检索率固定为 52%，联合精训可手动调节。\n\n"
             "生成后点波形定位，按 1–5 切轨，空格暂停。选择同曲其他版本可保留进度。\n"
             "套用参数后可微调，再次生成会另存一个版本。\n\n"
             "Ctrl+Enter 生成    Esc 取消    详细说明见 README.md"
@@ -958,7 +958,7 @@ class Studio(tk.Tk):
                 from assets import architecture_preset
                 architecture_preset("archPitch")
             if self.voice.get() in OPTIONAL_VOICES and not experiment_available(self.voice.get()):
-                raise ValueError("该实验音色模型未完成或校验失败，请刷新后重新选择。")
+                raise ValueError("音色文件不完整或校验失败，请刷新后重新选择。")
             args = command(self.song.get(), self.quality.get(),
                            self.pitch.get() if self.pitch_mode.get() == "manual" else self.pitch_mode.get(),
                            self.gain_steps.get() * 0.5, self.index_percent.get() / 100, self.lead.get() and not guide,

@@ -58,8 +58,11 @@ const assert = require("node:assert/strict");
     assert.equal(await page.textContent("#interval"), "整曲");
     assert(!await page.isVisible("#again"));
     await page.click("#play"); // pause
-    const variants = await page.locator("#arms em").allTextContents();
-    assert.deepEqual(variants, variants.length === 1 ? ["W"] : ["W", "B"]);
+    const badges = await page.locator("#arms em").allTextContents();
+    assert.deepEqual(badges, badges.length === 1 ? ["01"] : ["01", "02"]);
+    const variants = badges.length === 1 ? ["W"] : ["W", "B"];
+    assert.equal(await page.textContent("#file0"), "咬字与声区");
+    assert.equal(await page.textContent("#file1"), "基础气声");
     assert.equal(await page.locator("#songs button").count(), 4);
     for (let i = 0; i < 4; i++) {
       if (i) await page.locator("#songs button").nth(i).click();

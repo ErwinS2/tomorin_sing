@@ -1,4 +1,4 @@
-"""Build the offline G/vocoder comparison, or serve its verified files on loopback."""
+"""生成离线声码器对照页，或在本机试听已校验的音轨。"""
 import argparse
 import hashlib
 import json
@@ -71,10 +71,9 @@ def _page(playlist):
     payload = json.dumps(playlist, ensure_ascii=False, allow_nan=False).replace("<", r"\u003c")
     edits = {
         "字头试听": "声码器对照",
-        "G · 干声等响": "G · 等响干声",
         "重点字头": "重点片段",
         "对照方案": "四级上采样检查",
-        "每次选一版，与原版 G 在同一位置切换。": "同一份 G 权重。按 X 原位切换，盲听时 A、B 顺序随机。",
+        "选一个方案，与基准人声原位切换。": "各版共用同一套模型权重。按 X 键原位切换，盲听时 A、B 顺序随机。",
         "建议分两遍听": "先辨杂音，再听咬字",
         "先听辅音刚接上元音时，有没有多出一声短促的“滋”或“噼啪”。":
             "选中片段循环试听，留意起音和滑音里短促的电流声。",

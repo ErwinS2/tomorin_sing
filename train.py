@@ -64,7 +64,7 @@ def index_features(folder, output):
 
 def main():
     import torch
-    parser = argparse.ArgumentParser(description="本机歌声训练（RVC v2 40 kHz）")
+    parser = argparse.ArgumentParser(description="tomorin_sing · 本机歌声模型训练（RVC v2 40 kHz）")
     parser.add_argument("action", choices=("prepare", "fit", "index"))
     parser.add_argument("--plan", type=Path, default=ROOT/"训练素材"/"首轮.json")
     parser.add_argument("--run", type=Path, default=ROOT/"训练记录"/"首轮")

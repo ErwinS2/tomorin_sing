@@ -3,6 +3,20 @@
 const archiveView={items:null,rows:[],current:null,loading:false,page:0};
 const archiveSize=18, archivePlayer=$('archiveAudio');
 
+// Adapt the labels in an existing archive without changing source paths, IDs or old search terms.
+const archiveLabels=new Map([
+ ['D版毛刺对照','平滑高音 · 毛刺对照'],['D＋3 基准','平滑高音＋谐波间降噪'],
+ ['A D＋3 基准','平滑高音＋谐波间降噪'],['A D 原版','平滑高音'],['A 原自然版','自然'],
+ ['D 五项联合','平滑高音'],['E 阶段版','咬字与共鸣'],['C 基准混音','基础插件混音'],
+ ['H 保留鼓点','鼓点保护'],['J 分声部升调','分声部移调'],['K 整曲混音','整曲混音'],
+ ['H 融合混音','人声融合'],['H 整曲混音','人声融合'],['H','人声融合'],
+ ['C','仅重训'],['D','重训＋字头保护'],['成品_高松灯_E 咬字与共鸣','高松灯 · 咬字与共鸣'],
+ ['搁浅三个字头D与E','搁浅 · 三个字头对照'],['阶段版E与D八首速听','咬字与共鸣和字头保护 · 八首速听']
+]);
+function archiveLabel(text){
+ return text.split(' · ').map((part,i)=>archiveLabels.get(part)||
+   (i?part.replace(/^[A-D] (?=[\u4e00-\u9fff])/,''):part)).join(' · ')
+}
 async function loadArchive(){
  const view=archiveView;
  if(view.loading||view.items)return;
@@ -10,11 +24,14 @@ async function loadArchive(){
  $('archiveMatches').textContent='正在打开本地索引…';
  try{
   const data=await api('archive');
-  options('archiveGroup',[['','全部分组'],...data.groups.map(g=>[g.id,g.title+' · '+g.tracks.length])]);
-  view.items=data.groups.flatMap(g=>g.tracks.map(t=>({...t,group:g.id,album:g.title,
-    search:[t.title,g.title,t.source].join(' ').normalize('NFKC').toLowerCase()})));
+  options('archiveGroup',[['','全部分组'],...data.groups.map(g=>[g.id,archiveLabel(g.title)+' · '+g.tracks.length])]);
+  view.items=data.groups.flatMap(g=>g.tracks.map(t=>{
+    const title=archiveLabel(t.title),album=archiveLabel(g.title);
+    const search=[title,album,t.title,g.title,t.source].join(' ').normalize('NFKC').toLowerCase();
+    return {...t,title,album,group:g.id,search}
+  }));
   $('archiveCount').textContent=data.total.toLocaleString()+' 条记录';
-  $('archiveCount').title=data.unique.toLocaleString()+' 份独立音频，共用存储的记录在各自实验中保留';
+  $('archiveCount').title=data.unique.toLocaleString()+' 份独立音频，共用存储的记录在各自分组中保留';
   archiveSearch();
   if(!view.items.length)view.items=null;
  }catch(err){
@@ -38,7 +55,7 @@ function archivePage(number){
  if(!v.rows.length)list.append(make('div','empty',v.items?.length?'没有匹配的录音，请尝试其他关键词或分组。':'当前没有历史音频'));
  for(const x of v.rows.slice(start,start+archiveSize)){
    const row=make('button','item archiveItem'),listen=make('span','listen'),label=make('span','itemname');
-   row.type='button';row.dataset.id=x.id;row.title=x.title+' · '+x.source;
+   row.type='button';row.dataset.id=x.id;row.title=x.title+' · '+x.album;
    label.append(make('b','',x.title),make('small','',x.album));
    row.append(listen,label,make('span','itemtime',fmt(x.seconds)));
    row.onclick=()=>selectArchived(x);list.append(row)
@@ -71,7 +88,9 @@ function selectArchived(x){
    archiveView.current=x;
    $('archiveName').textContent=x.title;
    $('archiveDetail').textContent=x.album+' · '+fmt(x.seconds)+' · '+(x.bytes/1048576).toFixed(1)+' MB';
-   $('archiveOrigin').textContent=x.source;
+   $('archiveOrigin').hidden=false;
+   $('archiveOrigin').open=false;
+   $('archivePath').textContent=x.source;
    $('archiveArt').src=x.title.includes('浪漫血液')?'/romance.svg':'/nocturne.svg';
    $('archiveDownload').hidden=false;
    $('archiveDownload').href='/archive/download/'+x.id;

@@ -45,9 +45,9 @@ LOCAL_MODELS.update({k: LOCAL_MODELS["tuned163"] for k in ARCH_ADDONS})
 # Historical IDs above are retained for reading past manifests only.
 ACTIVE_VOICES = ("harmonic", "stage06", "silk", "archPitch", "selected")
 VOICE_LABELS = {
-    "stage06": "E 咬字与共鸣 · 20 轮",
+    "stage06": "咬字与共鸣",
     "harmonic": "多谐波与音区",
-    "silk": "D 五项联合重训",
+    "silk": "平滑高音",
     "archBase": "实验 1 · 等步数基线",
     "archPitch": "实验 1 · 连续音高与清浊",
     "archEnergy": "实验 1 · 相对能量",
@@ -259,7 +259,7 @@ def silk_preset():
 
 
 def stage06_preset(checksum=digest):
-    """Only audited independent E checkpoints are selectable in the studio."""
+    """Only audited resonance checkpoints are selectable in the studio."""
     model, index = local_voice("stage06")
     folder = model.parent.parent
     def read(name):
@@ -283,11 +283,11 @@ def stage06_preset(checksum=digest):
                 or not (done["index"] == config["index"] == passed["index"] == checksum(index))
                 or passed["done_sha"] != checksum(folder/"训练完成.json")
                 or passed["ok"] is not True or not passed["probe"]["repeat_exact"]):
-            raise ValueError("E 版模型、架构或索引未通过验收")
+            raise ValueError("咬字与共鸣模型、架构或索引未通过验收")
         return dict(experiment=6, conditioning="pitch", stage06_version=1, factors=config["factors"],
                     epoch=done["epoch"], steps=done["steps"], weights=done["weights"], index=done["index"])
     except (OSError,KeyError,TypeError,json.JSONDecodeError) as exc:
-        raise ValueError("E 版重训或独立验收尚未完成") from exc
+        raise ValueError("咬字与共鸣模型重训或独立验收尚未完成") from exc
 
 
 def architecture_preset(preset, checksum=digest):
@@ -361,7 +361,7 @@ if __name__ == "__main__":
         if (ROOT / "训练记录/架构15/学习.json").exists():
             from voicepack import check
             check()
-            print("X 与 W 音色校验通过")
+            print("自适应气声与基础气声校验通过")
         else:
             architecture_preset("archPitch")
             if (ROOT/"训练记录"/ARCH_THREE/"权重验收.json").exists():

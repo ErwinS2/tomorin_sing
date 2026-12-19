@@ -52,7 +52,7 @@ assert.match(url,/^http:\/\/127\.0\.0\.1:\d+$/);
     assert.ok(await page.isDisabled("#rate"));
     assert.equal(await page.inputValue("#fullness"), "natural");
     await page.selectOption("#voice", "harmonic");
-    assert.deepEqual(await page.locator("#fullness option").allTextContents(), ["A 原自然", "B 周期与噪声", "C 谐波与清浊"]);
+    assert.deepEqual(await page.locator("#fullness option").allTextContents(), ["自然", "周期与噪声", "谐波与清浊"]);
     await page.selectOption("#fullness", "clean");
     await page.selectOption("#fullness", "smooth");
     if (silk) {
