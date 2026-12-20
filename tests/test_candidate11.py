@@ -5,16 +5,18 @@ from sing import args_for
 from training.selected11 import resolve
 
 
-def test_candidate_flags_do_not_change_e(tmp_path):
+def test_archived_voices_use_ensemble_and_share_compression_flags(tmp_path):
     song=tmp_path/"source.wav"
     song.touch()
     e=args_for([str(song),"--voice","stage06"])
-    assert (e.voice,e.backing_mode,e.mix_mode)==("stage06","parts","whole")
+    assert (e.voice,e.backing_mode,e.mix_mode)==("stage06","parts","ensemble")
     assert not (e.dual_compress or e.literal_backing)
     opts=[str(song),"--voice","stage11","--dual-compress","--pitch","7","--literal-backing"]
     g=args_for(opts)
-    assert (g.pitch,g.index_rate,g.mix_mode,g.fullness)==(7,.52,"whole","natural")
+    assert (g.pitch,g.index_rate,g.mix_mode,g.fullness)==(7,.52,"ensemble","natural")
     assert g.dual_compress and g.compress and g.literal_backing
+    modern=args_for([str(song),"--voice","stage11","--compress","--pitch","7"])
+    assert vars(modern)==vars(g)
     for flags in (["--mix-mode","auto"],["--pitch","octave"],["--index-rate",".4"],
                   ["--phrasing"],["--pitch-motion","voiced"],["--backing-mode","smart"]):
         with pytest.raises(SystemExit):

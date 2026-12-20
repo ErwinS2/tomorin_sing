@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from assets import ROOT, digest, verified
 from train import index_features, require_features
+from training.gpu_slot import gpu_task
 
 FORMATS = set(".wav .flac .mp3 .m4a .aac .ogg .opus .aiff .aif .wma".split())
 HOLDOUT_BV = "BV1bgcDzkEke"
@@ -94,6 +95,7 @@ def _candidates(ids):
                          **{k: meta[k] for k in ("url", "part", "uploader") if k in meta})
 
 
+@gpu_task
 def prepare_candidates(kind, ids, separate, device):
     from cover import audio
     from cover.full_separation import extract
@@ -177,6 +179,7 @@ def parent_path(train_root, parent):
     return train_root/parent/"模型"/"resume.pt"
 
 
+@gpu_task
 def train_rounds(dataset, parent, epochs, rounds, device, learning_rate=None):
     from cover.voice import clean
     from training.engine import train
@@ -273,16 +276,15 @@ def main(argv=None):
     device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     if args.kind:
         return prepare_candidates(args.kind, args.ids, args.separate, device)
-    old = {k:os.getenv(k) for k in ("RVC_SEGMENT_POLICY", "RVC_THERMAL_GUARD")}
-    os.environ.update(RVC_SEGMENT_POLICY=args.segment_policy, RVC_THERMAL_GUARD="1")
+    old = os.getenv("RVC_SEGMENT_POLICY")
+    os.environ["RVC_SEGMENT_POLICY"] = args.segment_policy
     try:
         return train_rounds(args.dataset, args.parent, args.epochs, args.rounds, device, args.learning_rate)
     finally:
-        for k,v in old.items():
-            if v is None:
-                os.environ.pop(k,None)
-            else:
-                os.environ[k]=v
+        if old is None:
+            os.environ.pop("RVC_SEGMENT_POLICY", None)
+        else:
+            os.environ["RVC_SEGMENT_POLICY"] = old
 
 
 if __name__ == "__main__":

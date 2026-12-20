@@ -10,6 +10,7 @@ import numpy as np
 import yaml
 
 from assets import MODELS, digest, download
+from training.gpu_slot import gpu_task
 
 
 HOME = MODELS / "sep3" / "post"
@@ -75,6 +76,7 @@ def _load(name, device):
     return net.eval().to(device), size, cfg["inference"]["num_overlap"]
 
 
+@gpu_task
 def separate_stage(audio, name, device, update=None):
     from cover.separate import overlap_add, predict_fp32
     from cover.voice import clean
@@ -100,6 +102,7 @@ def separate_stage(audio, name, device, update=None):
         clean()
 
 
+@gpu_task
 def run_post(vocals, device="cuda"):
     """Return (lead, dry_lead) as frame-aligned 44.1 kHz stereo float32 arrays."""
     vocals = np.asarray(vocals, dtype=np.float32)

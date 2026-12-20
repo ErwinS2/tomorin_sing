@@ -19,7 +19,7 @@ import soxr
 from training import scores07 as score
 from training import sources07 as source
 
-RULE_DIGEST = "b561fda7dfca128c3e29d542823df116dd011191c009a8d3a3380e96f46022ad"
+RULE_DIGEST = score.RULE_DIGEST
 NAMES = ("浪漫血液", "黑色幽默")
 LABELS = dict(E="E 基准", F="F 重训候选", onset="关闭末端字头保护", lift="关闭弱唱补偿",
               guide="关闭导唱增强", integrity="关闭导唱完整性检查", repair="关闭局部音高修复",

@@ -1,11 +1,13 @@
 """Read all four estimates in one HDemucs traversal on the H time grid."""
 import numpy as np
 from cover import backing as h
+from training.gpu_slot import gpu_task
 
 SR=h.SR
 NAMES=("drums","bass","other","vocals")
 
 
+@gpu_task
 def estimates(data,device,*,model=None,progress=None):
     """The analysis windows and fades match the frozen H drum estimator."""
     import torch

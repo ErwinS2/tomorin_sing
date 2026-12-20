@@ -16,9 +16,12 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from assets import ASSETS, digest, local_voice
-from sing import STUDIO_VOICES, V1_LABELS, VOICE_LABELS, default_voice
+from audition import harmony_skipped
+from sing import (CURRENT_VOICES, STUDIO_VOICES, STUDIO_VERSION, V1_LABELS, VOICE_LABELS,
+                  body_profile_available, default_voice)
 from cover.listening import Listening
-from cover.pitch import backing_key, register
+from cover import pitch_choices
+from cover.pitch import backing_key
 
 ROOT = Path(__file__).resolve().parent
 INPUT = ROOT / "输入"
@@ -30,9 +33,7 @@ TEXT, SOFT, DIM = "#EFF4FC", "#A3B1C7", "#6E7E96"
 MINT, GOLD = "#67E3C0", "#FFC088"
 QUALITY = {"full": "完整", "seven": "七模型", "guide": "导唱"}
 BACKING_MODES = {"parts": "分声部移调", "smart": "鼓点保护", "classic": "整体移调"}
-PLUGIN_MIX_MODES = {"fusion": "人声融合", "whole": "整曲混音", "auto": "基础插件混音"}
-BUILTIN_MIX_MODES = {"native": "内置自适应", "classic": "原流程"}
-MIX_MODES = {**PLUGIN_MIX_MODES, **BUILTIN_MIX_MODES}
+PITCH_OPTIONS = {k: f"{pitch_choices.LETTERS[k]} · {pitch_choices.LABELS[k]}" for k in pitch_choices.CHOICES}
 FULLNESS = {"base": "现状", "dynamics": "自主力度", "source": "声源饱满", "both": "两者组合"}
 HARMONIC_LEVELS = {"natural": "自然", "clean": "周期与噪声", "smooth": "谐波与清浊"}
 VOICE_LEVELS = {"harmonic": HARMONIC_LEVELS, "silk": {"natural": VOICE_LABELS["silk"]},
@@ -61,17 +62,31 @@ def saved_preset(info):
     return preset
 
 
-def saved_modes(info):
-    """Unversioned renders used whole-track transposition and the original mix."""
-    backing, mix = info.get("backing_mode"), info.get("mix_mode")
-    return (backing if isinstance(backing, str) and backing in BACKING_MODES else "classic",
-            mix if isinstance(mix, str) and mix in MIX_MODES else "classic")
+def saved_backing(info):
+    """Unversioned renders used whole-track transposition."""
+    backing = info.get("backing_mode")
+    return backing if isinstance(backing, str) and backing in BACKING_MODES else "classic"
+
+
+def mix_label(info):
+    return "分轨混音" if info.get("mix_mode") == "ensemble" else "历史混音"
+
+
+def harmony_available(voice, quality, lead):
+    return voice in V1_LABELS and (quality == "full" or (quality == "seven" and lead))
 
 
 def production_note(info):
-    backing, mix = saved_modes(info)
-    label = BACKING_MODES[backing]
-    parts = ["伴奏原调" if info.get("backing_semitones") == 0 else label, MIX_MODES[mix]]
+    key = info.get("pitch_engine")
+    label = PITCH_OPTIONS[key] if key in pitch_choices.CHOICES else BACKING_MODES[saved_backing(info)]
+    parts = ["伴奏原调" if info.get("backing_semitones") == 0 else label, mix_label(info)]
+    if info.get("body_dynamics") is True:
+        parts.append("本色力度")
+    if harmony_skipped(info):
+        parts.append("无独立和声")
+    elif info.get("ai_harmony"):
+        gain = info.get("harmony_gain_db", 0)
+        parts.append(f"AI 和声 {gain:+g} dB" if isinstance(gain, (int, float)) else "AI 和声")
     status = info.get("production")
     if isinstance(status, dict):
         for key in ("plugins", "fallbacks"):
@@ -137,8 +152,9 @@ def default_song() -> str:
 
 def command(song, quality, pitch, gain, index_rate, lead, clip=None, *,
             backing=None, room=.065, sections="", voice=None, formant=0,
-            dereverb=False, fullness=None, backing_mode=None, mix_mode=None, compress=False,
-            lift=False, auto_guide=False):
+            dereverb=False, fullness=None, backing_mode="parts", mix_mode="ensemble", compress=False,
+            lift=False, auto_guide=False, ai_harmony=False, harmony_gain_db=0., pitch_engine=None,
+            body_dynamics=False):
     path = Path(song.strip().strip('"')).expanduser()
     if not path.is_file():
         raise ValueError("请选择已有的歌曲文件。")
@@ -196,16 +212,33 @@ def command(song, quality, pitch, gain, index_rate, lead, clip=None, *,
         args.append("--dereverb")
     if fullness != "base":
         args.extend(["--fullness", fullness])
-    for option, value, choices in (("--backing-mode", backing_mode, BACKING_MODES),
-                                   ("--mix-mode", mix_mode, MIX_MODES)):
-        if value is not None:
-            if not isinstance(value, str) or value not in choices:
-                raise ValueError("请选择有效的伴奏移调和混音方式。")
-            args.extend([option, value])
+    if not isinstance(backing_mode, str) or backing_mode not in BACKING_MODES:
+        raise ValueError("请选择有效的伴奏移调方式。")
+    if mix_mode != "ensemble":
+        raise ValueError("新作品仅支持分轨混音，请刷新工作室后重新套用参数。")
+    args.extend(["--backing-mode", backing_mode, "--mix-mode", "ensemble"])
+    if pitch_engine is not None:
+        if backing_mode != "parts" or pitch_engine not in pitch_choices.CHOICES:
+            raise ValueError("请选择有效的伴奏移调算法。")
+        args.extend(["--pitch-engine", pitch_engine])
+    if not isinstance(ai_harmony, bool):
+        raise ValueError("AI 和声开关无效。")
+    if ai_harmony:
+        if backing is not None or not harmony_available(voice, quality, lead):
+            raise ValueError("AI 和声需要气声音色和主唱分离。")
+        if type(harmony_gain_db) not in (int, float) or not -12 <= harmony_gain_db <= 6:
+            raise ValueError("和声音量请设在 −12 到 +6 dB 之间。")
+        args.extend(["--ai-harmony", "--harmony-gain", f"{harmony_gain_db:g}"])
     if compress:
         args.append("--compress")
     if lift:
         args.append("--lift")
+    if body_dynamics:
+        if voice != "stage21":
+            raise ValueError("本色力度仅适用于全音域增强版")
+        if not body_profile_available(ROOT):
+            raise ValueError("缺少本色力度校准文件，请刷新工作室。")
+        args.append("--body-dynamics")
     if auto_guide:
         args.append("--auto-guide")
     if clip is not None:
@@ -221,10 +254,13 @@ def command(song, quality, pitch, gain, index_rate, lead, clip=None, *,
 
 def reset_mix(app):
     stage = app.default_voice in STUDIO_VOICES
-    app.backing_mode.set("parts" if stage else "smart")
-    app.mix_mode.set("whole" if stage else "auto")
+    app.backing_mode.set("parts")
+    app.pitch_engine.set(pitch_choices.DEFAULT)
+    app.harmony_preference = None
+    app.harmony_steps.set(0)
     app.compress.set(stage)
     app.lift.set(stage)
+    app.body_dynamics.set(True)
     app.auto_guide.set(stage)
     app.room.set(16 if stage else 13)
 
@@ -232,7 +268,7 @@ def reset_mix(app):
 class Studio(tk.Tk):
     def __init__(self, song):
         super().__init__()
-        self.title("tomorin_sing  ·  本地翻唱工作室")
+        self.title(f"tomorin_sing v{STUDIO_VERSION}  ·  本地翻唱工作室")
         self.configure(bg=BG)
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.scale_factor = self.winfo_fpixels("1i") / 96
@@ -246,14 +282,18 @@ class Studio(tk.Tk):
         self.backing = tk.StringVar()
         self.sections = tk.StringVar()
         self.room = tk.DoubleVar(value=13)
-        self.backing_mode = tk.StringVar(value="smart")
-        self.mix_mode = tk.StringVar(value="auto")
+        self.backing_mode = tk.StringVar(value="parts")
+        self.pitch_engine = tk.StringVar(value=pitch_choices.DEFAULT)
+        self.ai_harmony = tk.BooleanVar(value=False)
+        self.harmony_preference = None
+        self.harmony_steps = tk.DoubleVar(value=0)
         self.compress = tk.BooleanVar(value=False)
         self.lift = tk.BooleanVar(value=False)
+        self.body_dynamics = tk.BooleanVar(value=True)
         self.auto_guide = tk.BooleanVar(value=False)
         self.song = tk.StringVar(value=song)
         self.quality = tk.StringVar(value="full")
-        self.default_voice = STUDIO_VOICES[0]
+        self.default_voice = CURRENT_VOICES[0]
         self.archive_open = False
         self.available_models = {}
         self.voice = tk.StringVar(value=self.default_voice)
@@ -264,8 +304,7 @@ class Studio(tk.Tk):
         self.lead = tk.BooleanVar(value=True)
         self.dereverb = tk.BooleanVar(value=True)
         self.quality.trace_add("write", self.quality_changed)
-        self.pitch_mode = tk.StringVar(value="auto")
-        self.pitch = tk.StringVar(value="0")
+        self.pitch = tk.StringVar(value="5")
         self.formant_steps = tk.DoubleVar(value=0)
         self.gain_steps = tk.DoubleVar(value=0)
         self.index_percent = tk.DoubleVar(value=52)
@@ -384,7 +423,7 @@ class Studio(tk.Tk):
             x = p(3 + i * 6)
             icon.create_line(x, p(17-size), x, p(17+size), capstyle="round",
                              fill=GOLD if i == 2 else MINT, width=p(3))
-        ttk.Label(header, text="tomorin_sing", style="Title.TLabel").pack(side="left")
+        ttk.Label(header, text=f"tomorin_sing v{STUDIO_VERSION}", style="Title.TLabel").pack(side="left")
         ttk.Label(header, text="高松灯  /  本地 AI 翻唱", style="Plain.TLabel").pack(side="left", padx=p(15))
         ttk.Button(header, text="输出目录", command=self.open_folder).pack(side="right")
         self.left = ttk.Frame(self.form, style="Plain.TFrame")
@@ -444,7 +483,7 @@ class Studio(tk.Tk):
         quality = row(self.separator, "人声分离")
         modes(quality, self.quality, [("完整流程", "full"), ("七模型", "seven")])
         stages = row(self.separator, "处理步骤")
-        self.lead_switch = ttk.Checkbutton(stages, text="保留原和声", variable=self.lead, command=self.sync)
+        self.lead_switch = ttk.Checkbutton(stages, text="分离主唱与和声", variable=self.lead, command=self.sync)
         self.lead_switch.pack(side="left")
         self.dry_switch = ttk.Checkbutton(stages, text="去原混响", variable=self.dereverb, command=self.sync)
         self.dry_switch.pack(side="left", padx=p(16))
@@ -483,27 +522,37 @@ class Studio(tk.Tk):
             group = ttk.Frame(self.fullness_row)
             modes(group, self.fullness, [(v, k) for k, v in levels.items()])
             self.mode_groups[key] = group
-        pitch = row(settings, "人声音高")
-        modes(pitch, self.pitch_mode, [("自动", "auto"), ("原调", "0"), ("升八度", "octave"), ("后移 +12", "post12"), ("手动", "manual")])
+        self.pitch_row = pitch = row(settings, "人声音高")
+        ttk.Label(pitch, text="半音").pack(side="right")
         self.pitch_box = ttk.Spinbox(pitch, from_=-12, to=12, increment=1,
-                                     textvariable=self.pitch, width=3, justify="center")
-        self.pitch_box.pack(side="right")
+                                     textvariable=self.pitch, width=4, justify="center")
+        self.pitch_box.pack(side="right", padx=p(5))
+        ttk.Label(pitch, text="直接生成").pack(side="right")
         self.advice = ttk.Label(settings, foreground=MINT)
         self.advice.pack(anchor="w", pady=(p(3), p(11)))
-        modes(row(settings, "伴奏移调"), self.backing_mode, [(v, k) for k, v in BACKING_MODES.items()])
-        modes(row(settings, "混音方式"), self.mix_mode, [(v, k) for k, v in PLUGIN_MIX_MODES.items()])
-        modes(row(settings, ""), self.mix_mode, [(v, k) for k, v in BUILTIN_MIX_MODES.items()])
+        modes(row(settings, "伴奏移调"), self.pitch_engine,
+              [(PITCH_OPTIONS[k], k) for k in pitch_choices.CHOICES])
+        harmony = row(settings, "分轨混音")
+        self.harmony_switch = ttk.Checkbutton(harmony, text="AI 和声", variable=self.ai_harmony,
+                                             command=self.toggle_harmony)
+        self.harmony_switch.pack(side="left")
+        self.harmony_tip = ttk.Label(harmony, foreground=SOFT, wraplength=p(235))
+        self.harmony_tip.pack(side="left", padx=p(8))
         controls = row(settings, "人声处理")
         ttk.Checkbutton(controls, text="自动优化导唱", variable=self.auto_guide).pack(side="left")
         ttk.Checkbutton(controls, text="弱唱补偿", variable=self.lift).pack(side="left", padx=p(8))
+        self.body_switch = ttk.Checkbutton(controls, text="本色力度", variable=self.body_dynamics)
         mix_options = row(settings, "")
-        ttk.Checkbutton(mix_options, text="人声轻压缩", variable=self.compress).pack(side="left")
-        self.mix_tip = ttk.Label(mix_options, foreground=SOFT)
-        self.mix_tip.pack(side="left", padx=p(8))
+        ttk.Checkbutton(mix_options, text="双级压缩", variable=self.compress).pack(side="left")
+        ttk.Label(mix_options, text="快压控制峰值，慢压平衡乐句音量", foreground=SOFT,
+                  wraplength=p(220)).pack(side="left", padx=p(8))
         self.slider(row(settings, "共振峰"), self.formant_steps, -30, 30, .1, "{:+.1f} 半音")
         self.slider(row(settings, "人声音量"), self.gain_steps, -24, 24, 0.5, "{:+.1f} dB")
-        self.rate_slider = self.slider(row(settings, "索引率"), self.index_percent, 0, 100, 0.01, "{:.0%}")
-        self.slider(row(settings, "成品混响"), self.room, 0, 60, .005, "{:.1%}")
+        self.harmony_slider = self.slider(row(settings, "和声音量"), self.harmony_steps, -24, 12, 0.5, "{:+.1f} dB")
+        self.rate_row = row(settings, "索引率")
+        self.rate_slider = self.slider(self.rate_row, self.index_percent, 0, 100, 0.01, "{:.0%}")
+        self.room_row = row(settings, "成品混响")
+        self.slider(self.room_row, self.room, 0, 60, .005, "{:.1%}")
         self.chart = tk.Canvas(settings, bg=FIELD, width=1, height=p(115), highlightthickness=0)
         self.chart.pack(fill="x", pady=(p(14), 0))
         self.chart.bind("<Configure>", self.draw_chart)
@@ -569,15 +618,25 @@ class Studio(tk.Tk):
         self.lead.set(self.quality.get() == "full")
         self.dereverb.set(self.quality.get() == "full")
 
+    def toggle_harmony(self):
+        self.harmony_preference = self.ai_harmony.get()
+        self.sync()
+
     def scroll(self, event):
         if event.widget.winfo_toplevel() == self and not isinstance(event.widget, ttk.Spinbox):
             if self.canvas.yview() != (0.0, 1.0):
                 self.canvas.yview_scroll(-int(event.delta / 120), "units")
 
     def model_choices(self):
-        next_slot = 2  # The first row holds the default and the archive toggle.
+        current = self.default_voice in CURRENT_VOICES
+        if current:
+            self.archive_button.grid_remove()
+        else:
+            self.archive_button.grid()
+        next_slot = 1 if current else 2
         for key, button in self.voice_buttons.items():
-            if self.available_models.get(key, True) and (key == self.default_voice or self.archive_open):
+            if self.available_models.get(key, True) and (key == self.default_voice or
+                    (key in CURRENT_VOICES if current else self.archive_open)):
                 slot = 0 if key == self.default_voice else next_slot
                 button.grid(row=slot//2, column=slot%2)
                 if slot:
@@ -601,8 +660,7 @@ class Studio(tk.Tk):
         reset_mix(self)
         self.fullness.set(next(iter(VOICE_LEVELS[self.default_voice])))
         self.unlocked_rate = None
-        self.pitch_mode.set("auto")
-        self.pitch.set("0")
+        self.pitch.set("5")
         self.formant_steps.set(0)
         self.gain_steps.set(0)
         self.index_percent.set(52)
@@ -633,11 +691,6 @@ class Studio(tk.Tk):
                     widget.state(["disabled" if busy else "!disabled"])
 
         controls(self.left)
-        mix = self.mix_mode.get()
-        tip = "优先用本机插件，不可用时改用内置处理" if mix in PLUGIN_MIX_MODES else ""
-        if mix == "whole":
-            tip = "按乐句调整人声音量、伴奏和混响"
-        self.mix_tip.configure(text=tip)
         quality = self.quality.get()
         self.lead_switch.configure(state="disabled" if busy or quality == "full" else "normal")
         self.dry_switch.configure(state="disabled" if busy or quality != "seven" else "normal")
@@ -647,11 +700,33 @@ class Studio(tk.Tk):
             "seven": "Ugamii 七模型融合。相同选段会复用分轨。",
         }.get(quality, ""), foreground=GOLD if problem else MINT)
         preset = self.voice.get()
+        if preset == "stage21" and body_profile_available(ROOT):
+            self.body_switch.pack(side="left")
+        else:
+            self.body_switch.pack_forget()
+        eligible = harmony_available(preset, "guide" if guide else quality, self.lead.get())
+        enabled = eligible and (quality == "full" if self.harmony_preference is None else self.harmony_preference)
+        self.ai_harmony.set(enabled)
+        self.harmony_switch.configure(state="normal" if eligible and not busy else "disabled")
+        self.harmony_slider.state(["!disabled" if enabled and not busy else "disabled"])
+        if guide:
+            note = "独立导唱没有可分离的和声轨"
+        elif preset not in V1_LABELS:
+            note = "请选择全音域增强版或常规版"
+        elif not eligible:
+            note = "请先开启主唱与和声分离"
+        else:
+            note = "只转换已有和声，多声部重叠时建议先试听" if enabled else "原和声保留在伴奏中"
+        self.harmony_tip.configure(text=note)
         self.model_choices()
         fixed = preset in VOICE_LEVELS
         levels = VOICE_LEVELS.get(preset, FULLNESS)
         if not fixed or self.fullness.get() not in levels:
             self.fullness.set(next(iter(levels)))
+        if fixed and len(levels) > 1:
+            self.fullness_row.pack(fill="x", pady=self.px(4), before=self.pitch_row)
+        else:
+            self.fullness_row.pack_forget()
         for key, group in self.mode_groups.items():
             if key == (preset if fixed else "archPitch"):
                 group.pack(side="left")
@@ -660,21 +735,26 @@ class Studio(tk.Tk):
             else:
                 group.pack_forget()
         for key in ("archPitch", "selected"):
+            if self.default_voice in CURRENT_VOICES:
+                continue
             try:
                 local_voice(key)
             except (ValueError, OSError):
                 self.voice_buttons[key].state(["disabled"])
         if fixed:
+            self.rate_row.pack_forget()
             if self.unlocked_rate is None:
                 self.unlocked_rate = self.index_percent.get()
             self.index_percent.set(52)
-        elif self.unlocked_rate is not None:
-            self.index_percent.set(self.unlocked_rate)
-            self.unlocked_rate = None
+        else:
+            self.rate_row.pack(fill="x", pady=self.px(4), before=self.room_row)
+            if self.unlocked_rate is not None:
+                self.index_percent.set(self.unlocked_rate)
+                self.unlocked_rate = None
         self.rate_slider.state(["disabled" if busy or fixed else "!disabled"])
         for entry in (self.start_entry, self.duration_entry):
             entry.configure(state="disabled" if full or busy else "normal")
-        self.pitch_box.configure(state="disabled" if busy or self.pitch_mode.get() != "manual" else "normal")
+        self.pitch_box.configure(state="disabled" if busy else "normal")
         button = self.voice_buttons[preset]
         missing = not busy and button.instate(["disabled"])
         self.voice_hint.configure(text="缺少模型或配套索引" if missing else "固定索引率 52%" if fixed else "回退音色")
@@ -685,27 +765,25 @@ class Studio(tk.Tk):
         self.reuse.configure(state="normal" if self.selected and not busy else "disabled")
         self.open_take.configure(state="normal" if self.selected else "disabled")
 
+    def pitch_value(self):
+        try:
+            step = int(self.pitch.get())
+            if abs(step) <= 12:
+                return step
+        except ValueError:
+            pass
+        raise ValueError("请输入 −12 到 +12 之间的整数半音。")
+
     def pitch_hint(self, *_):
-        mode = self.pitch_mode.get()
-        tip = "自动分析音域，保留伴奏原调。"
-        if mode == "octave":
-            tip = "人声 +12 半音  /  伴奏原调    ·    适合低音男声，高音段建议先试听"
-        elif mode == "post12":
-            tip = "模型原调生成，再把人声升八度，伴奏原调。留意齿音与长音。"
-        elif mode == "0":
-            tip = "人声和伴奏都保留原调。"
-        elif mode == "manual":
-            try:
-                shift = int(self.pitch.get())
-                if abs(shift) > 12:
-                    raise ValueError
-                key = backing_key(shift)
-                tip = f"人声 {shift:+d} 半音  /  " + (f"伴奏 {key:+d} 半音" if key else "伴奏原调")
-                if shift == 12:
-                    tip += "    ·    高音断续时可试「升八度」或「后移 +12」"
-            except ValueError:
-                tip = "请输入 −12 到 +12 之间的整数半音。"
-        self.advice.configure(text=tip, foreground=GOLD if mode == "octave" else MINT)
+        try:
+            shift = Studio.pitch_value(self)
+            key = shift if self.backing_mode.get()=="parts" and abs(shift)!=12 else backing_key(shift)
+            tip = f"人声 {shift:+d} 半音  /  " + (f"伴奏 {key:+d} 半音" if key else "伴奏原调")
+            if shift == 12 and self.ai_harmony.get():
+                tip += "  /  AI 和声原调"
+        except ValueError as exc:
+            tip = str(exc)
+        self.advice.configure(text=tip, foreground=MINT)
         self.draw_chart()
 
     def draw_chart(self, event=None):
@@ -724,12 +802,10 @@ class Studio(tk.Tk):
         records = [takes.get(self.selected, {}), *takes.values()]
         hz = next((r.get("input_hz_p10_median_p90") for r in records if r.get("input") == name
                    and (r.get("quality") == "guide") == (self.source.get() == "guide")), None)
-        mode = self.pitch_mode.get()
         try:
             if not hz or len(hz) != 3 or not all(0 < float(f) < 2000 for f in hz):
                 raise ValueError
-            step = register(hz) if mode == "auto" else 12 if mode in ("octave", "post12") else int(
-                self.pitch.get() if mode == "manual" else mode)
+            step = self.pitch_value()
             if abs(step) > 12:
                 raise ValueError
         except (ValueError, TypeError):
@@ -768,8 +844,15 @@ class Studio(tk.Tk):
         self.set_progress(0, "准备就绪" if self.song.get() else "请选择音频文件")
 
     def refresh(self, folder=None, *, initial=False):
-        self.available_models = available = {key: experiment_available(key) for key in OPTIONAL_VOICES}
-        self.default_voice = next((key for key in (*STUDIO_VOICES, "harmonic") if available[key]), "archPitch")
+        # Only inspect archived weights when neither current voice is installed.
+        self.available_models = available = {key: experiment_available(key) for key in CURRENT_VOICES}
+        if any(available.values()):
+            available.update({key: False for key in self.voice_buttons if key not in CURRENT_VOICES})
+            self.default_voice = next(key for key in CURRENT_VOICES if available[key])
+        else:
+            available.update({key: key != "stage20" and experiment_available(key)
+                              for key in OPTIONAL_VOICES if key not in CURRENT_VOICES})
+            self.default_voice = next((key for key in (*STUDIO_VOICES, "harmonic") if available[key]), "archPitch")
         if initial or not available.get(self.voice.get(), True):
             self.archive_open = False
             self.voice.set(self.default_voice)
@@ -802,11 +885,16 @@ class Studio(tk.Tk):
                     title = "饱满 · " + title
                 elif mode in levels and mode != "base" and len(levels) > 1:
                     title = levels[mode] + " · " + title
-                backing, mix = saved_modes(info)
-                if mix in PLUGIN_MIX_MODES:
-                    title = MIX_MODES[mix] + " · " + title
+                backing = saved_backing(info)
+                title = mix_label(info) + " · " + title
+                if harmony_skipped(info):
+                    title = "无独立和声 · " + title
+                elif info.get("ai_harmony"):
+                    title = "AI 和声 · " + title
                 if info["backing_semitones"] and backing != "classic":
-                    title = BACKING_MODES[backing] + " · " + title
+                    key = info.get("pitch_engine")
+                    label = PITCH_OPTIONS[key] if key in pitch_choices.CHOICES else BACKING_MODES[backing]
+                    title = label + " · " + title
                 values = ("  " + title, QUALITY.get(info["quality"], "自选"), *shifts,
                           f"{formant:+.1f}" if formant else "—", f"{mm:02d}:{ss:02d}")
             except (OSError, ValueError, TypeError, KeyError):
@@ -841,23 +929,31 @@ class Studio(tk.Tk):
             return
         info = self.takes[self.selected]
         preset = saved_preset(info)
+        if not self.available_models.get(preset, True) or (
+                self.default_voice in CURRENT_VOICES and preset not in CURRENT_VOICES):
+            self.set_progress(0, "旧音色已停用，原作品仍可试听。")
+            return
         if preset not in ("archPitch", "selected") and not experiment_available(preset):
             self.set_progress(0, "该作品的声音模型已停用，仍可试听。")
             return
         self.archive_open = preset != self.default_voice
         self.voice.set(preset)
-        backing_mode, mix_mode = saved_modes(info)
-        self.backing_mode.set(backing_mode)
-        self.mix_mode.set(mix_mode)
+        self.backing_mode.set("parts")
+        key = info.get("pitch_engine")
+        self.pitch_engine.set(key if key in pitch_choices.CHOICES else pitch_choices.DEFAULT)
+        migrated = info.get("mix_mode") != "ensemble"
+        self.harmony_preference = not migrated and info.get("ai_harmony") is True
+        self.harmony_steps.set(0 if migrated else info.get("harmony_gain_db", 0) * 2)
         self.compress.set(bool(info.get("compress")))
         self.lift.set(bool(info.get("lift")))
+        if preset == "stage21":
+            self.body_dynamics.set(info.get("body_dynamics") is True)
         self.auto_guide.set(bool(info.get("auto_guide")))
         mode = info.get("fullness", "base")
         levels = VOICE_LEVELS.get(preset, FULLNESS)
         self.fullness.set(mode if preset in VOICE_LEVELS and mode in levels else next(iter(levels)))
-        pitch = info["requested_pitch"]
-        self.pitch_mode.set(str(pitch) if pitch in ["auto", "octave", "post12", 0] else "manual")
-        self.pitch.set(str(info["voice_semitones"]))
+        pitch = info["voice_semitones"]
+        self.pitch.set(str(pitch))
         self.formant_steps.set(round(info.get("formant_semitones", 0) * 10))
         selected_song = Path(self.song.get())
         if info["quality"] == "guide":
@@ -887,6 +983,16 @@ class Studio(tk.Tk):
         hint = "已套用参数，保留当前文件与范围" if info["quality"] in QUALITY else "原分离方式已停用，改用完整流程"
         if preset == "harmonic" and mode == "rich":
             hint = "饱满档已停用，改用自然档"
+        if migrated:
+            hint += "，新作品改用分轨混音，AI 和声已关闭"
+        if saved_backing(info) != "parts" or (key is not None and key not in pitch_choices.CHOICES):
+            hint += "，伴奏移调改用 A 现版"
+        previous = info.get("backing_semitones")
+        if isinstance(pitch, int) and isinstance(previous, int):
+            if abs(pitch) == 12 and previous != 0:
+                hint += f"，伴奏从 {previous:+d} 半音改为原调"
+            elif abs(pitch) != 12 and previous != pitch and (migrated or saved_backing(info) != "parts"):
+                hint += f"，伴奏从 {previous:+d} 改为 {pitch:+d} 半音"
         self.set_progress(0, hint + ("，请核对纯伴奏段" if self.sections.get() else ""))
         self.sync()
 
@@ -904,15 +1010,20 @@ class Studio(tk.Tk):
             "先选歌曲，建议从带主唱的片段试听 20 到 40 秒。\n"
             "若有对齐的清唱和伴奏，可切到「导唱＋伴奏」。\n\n"
             "完整流程先用七模型提取人声，再分主唱并去混响。选择七模型可单独开关后两步。\n"
-            "新任务优先使用「自适应气声」。在「模型归档」中可切换至「基础气声」等音色。\n"
+            "默认使用全音域增强版，兼顾中低音厚度和高音连贯性。也可切换到常规版。\n"
+            "A 现版、E élastique e3、C R3 保留包络。E 需要本机 FL Studio。\n"
             "分声部移调只分析一次伴奏，保持原调时跳过。\n"
-            "整曲混音会按乐句调整人声音量、伴奏和混响。\n"
-            "成品混响可独立调整到 0。选择连续音高与清浊，可对照四种饱满度方案。\n"
-            "自动优化导唱、弱唱补偿和轻压缩可分别开关。\n"
-            "人声升八度适合低音男声，保持伴奏原调。手动 +2 会同时移调伴奏。\n"
+            "手动 +12 时仅主唱升八度，AI 和声与伴奏保持原调。手动 −12 时主唱和 AI 和声降八度，伴奏保持原调。\n"
+            "其他手动音高下，伴奏跟随人声移调。\n"
+            "两种音色均可单独转换原有和声。若和声密集，先试听副歌。\n"
+            "关闭 AI 和声可保留伴奏中的原和声。套用历史参数时，新作品统一使用分轨混音。\n"
+            "动态 EQ 控制刺耳频段，染色和延迟随混音自动处理。成品混响可调到 0。\n"
+            "自动优化导唱、弱唱补偿和双级压缩可分别开关。\n"
+            "人声音高由模型按输入的半音数直接生成，默认升 5 个半音。\n"
             "共振峰只调音色，0 为关闭。高音偏薄可试 −1.0 半音，偏暗可试 +1.0 半音。\n"
-            "自适应气声和基础气声的检索率固定为 52%，联合精训可手动调节。\n\n"
-            "生成后点波形定位，按 1–5 切轨，空格暂停。选择同曲其他版本可保留进度。\n"
+            "两种音色的检索率固定为 52%。历史作品仍可试听。\n\n"
+            "点波形定位，按 1–5 切轨。可用时按 6 听 AI 和声，7 听纯乐器。空格暂停。\n"
+            "选择同曲其他版本可保留进度。\n"
             "套用参数后可微调，再次生成会另存一个版本。\n\n"
             "Ctrl+Enter 生成    Esc 取消    详细说明见 README.md"
         ), parent=self)
@@ -960,14 +1071,17 @@ class Studio(tk.Tk):
             if self.voice.get() in OPTIONAL_VOICES and not experiment_available(self.voice.get()):
                 raise ValueError("音色文件不完整或校验失败，请刷新后重新选择。")
             args = command(self.song.get(), self.quality.get(),
-                           self.pitch.get() if self.pitch_mode.get() == "manual" else self.pitch_mode.get(),
+                           self.pitch_value(),
                            self.gain_steps.get() * 0.5, self.index_percent.get() / 100, self.lead.get() and not guide,
                            None if self.scope.get() == "full" else (self.start.get(), self.duration.get()),
                            backing=self.backing.get() if guide else None, room=self.room.get() * .005,
                            sections=self.sections.get(), voice=self.voice.get(), formant=self.formant_steps.get()/10,
                            dereverb=self.dereverb.get() and not guide, fullness=self.fullness.get(),
-                           backing_mode=self.backing_mode.get(), mix_mode=self.mix_mode.get(),
-                           compress=self.compress.get(), lift=self.lift.get(), auto_guide=self.auto_guide.get())
+                           backing_mode="parts", pitch_engine=self.pitch_engine.get(),
+                           ai_harmony=self.ai_harmony.get(), harmony_gain_db=self.harmony_steps.get() * .5,
+                           compress=self.compress.get(), lift=self.lift.get(), auto_guide=self.auto_guide.get(),
+                           body_dynamics=(self.voice.get() == "stage21" and body_profile_available(ROOT)
+                                          and self.body_dynamics.get()))
             self.process = subprocess.Popen(
                 args, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW,

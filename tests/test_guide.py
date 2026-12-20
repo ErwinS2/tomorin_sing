@@ -6,7 +6,7 @@ import pytest
 import soundfile as sf
 
 from assets import digest
-from cover import audio, full_separation, voice
+from cover import audio, ensemble, full_separation, voice
 from sing import args_for, run
 
 
@@ -19,7 +19,7 @@ def test_guide_requires_distinct_files_and_no_separation_options(tmp_path):
     with pytest.raises(SystemExit):
         args_for([*args, str(guide)])
     backing.touch()
-    for conflict in (["--lead"], ["--instrumental", "0", "1"]):
+    for conflict in (["--lead"], ["--instrumental", "0", "1"], ["--ai-harmony"]):
         with pytest.raises(SystemExit):
             args_for([*args, str(backing), *conflict])
     assert args_for([*args, str(backing)]).quality == "guide"
@@ -55,11 +55,19 @@ def test_guide_render_skips_separation_and_preserves_decoded_backing(tmp_path, m
         pytest.fail("independent stems must bypass separation and masking")
 
     def analyze(lead, device, pitch):
-        plan = voice.pitch_plan(np.full(100, 160.), np.ones(100), pitch)
-        return lead[:, 0], None, None, plan
+        hz = np.full(round(len(lead)*100/audio.SR), 160.)
+        plan = voice.pitch_plan(hz, np.ones_like(hz), pitch)
+        return lead[:, 0], hz, None, plan
+
+    def no_plugins(*_):
+        raise RuntimeError("no external plugins in guide test")
 
     monkeypatch.setattr(full_separation, "extract", forbidden)
     monkeypatch.setattr(audio, "preserve_instrumentals", forbidden)
+    monkeypatch.setattr("sing.local_voice", lambda *_: (guide, backing))
+    monkeypatch.setattr("sing.architecture_preset", lambda *_: {"id": "harmonic"})
+    monkeypatch.setattr(ensemble, "ROOT", tmp_path)
+    monkeypatch.setattr(ensemble.p, "plugin_inserts", no_plugins)
     monkeypatch.setattr(voice, "analyze", analyze)
     sentinel = object()
     monkeypatch.setattr("cover.silk.load_voice", lambda *args: sentinel)
@@ -69,12 +77,15 @@ def test_guide_render_skips_separation_and_preserves_decoded_backing(tmp_path, m
     monkeypatch.setattr(voice, "convert", convert)
     monkeypatch.setattr(voice, "clean", lambda: None)
     args = args_for([str(guide), "--backing", str(backing), "--device", "cpu", "--voice", "harmonic",
-                     "--backing-mode", "classic", "--mix-mode", "classic",
+                     "--mix-mode", "ensemble", "--compress",
                      "--start", ".25", "--duration", "1.25", "--pitch", "0",
                      "--output", str(tmp_path)])
     folder = run(args).parent
     report = json.loads((folder / "处理记录.json").read_text("utf8"))
     assert report["quality"] == "guide" and report["separators"] == []
+    assert (report["mix_mode"], report["backing_mode"]) == ("ensemble", "parts")
+    assert report["dual_compress"] and report["production"]["ensemble"]["final_bus"]
+    assert not report["ai_harmony"] and not (folder/"09_AI和声.wav").exists()
     assert report["backing_input"] == backing.name
     assert report["backing_sha256"] == digest(backing)
     assert report["input_sha256"] == digest(guide)

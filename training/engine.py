@@ -19,6 +19,7 @@ from torch.nn import functional as F
 from cover.voice import quantize
 from cover import conditioner
 from cover.conditions import acoustic_features
+from training.gpu_slot import gpu_task
 from training.segments import Coverage, SegmentBatch, resolve_policy
 from vendor.rvc.commons import slice_segments
 from vendor.rvc.models import MultiPeriodDiscriminatorV2, SynthesizerTrnMs768NSFsid
@@ -233,6 +234,7 @@ def _schedule(learning_rate, parent, saved=None):
     return learning_rate, 0
 
 
+@gpu_task
 def train(data_dir: Path, output_dir: Path, pretrained_g: Path, pretrained_d: Path, *,
           epochs: int, batch_size: int, save_every: int, device: str,
           resume: bool = False, max_steps: int = 0, seed: int = 2026,
@@ -386,7 +388,7 @@ def train(data_dir: Path, output_dir: Path, pretrained_g: Path, pretrained_d: Pa
                 last = _loss_array(losses[-1:])[0]
                 print(f"第 {epoch + 1}/{epochs} 轮 · {offset}/{len(order)} 条 · 第 {steps} 步"
                       f" · G {last[0]:.3f} · D {last[1]:.3f}", flush=True)
-                if steps % 25 == 0 and dev.type == "cuda" and os.environ.get("RVC_THERMAL_GUARD") == "1":
+                if dev.type == "cuda":
                     from training.thermal import pause_if_hot
                     pause_if_hot()
             if max_steps and steps - initial >= max_steps:

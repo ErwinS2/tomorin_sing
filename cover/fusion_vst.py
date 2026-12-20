@@ -6,7 +6,7 @@ import sys
 import numpy as np
 
 from cover import fusion as f
-from cover.studio_plugins import PATHS, ROOT, SR, validate
+from cover.studio_plugins import PATHS, ROOT, SR, validate, load_insert
 
 FX = {
     "Pro-Q 4":ROOT/"FabFilter/FabFilter Pro-Q 4.vst3",
@@ -24,10 +24,9 @@ class Inserts(f.Native):
         self.room=None
 
     def load(self,name,options):
-        from pedalboard import load_plugin
         if not FX[name].is_file():
             raise FileNotFoundError("找不到 "+name)
-        plugin=load_plugin(str(FX[name]),initialization_timeout=.5)
+        plugin=load_insert(FX[name])
         for key,value in options.items():
             setattr(plugin,key,value)
         return plugin
@@ -52,9 +51,9 @@ class Inserts(f.Native):
     def fallback(self,name,exc):
         self.errors.append(name+" 已切换至内置处理。"+str(exc)[:130])
 
-    def tone(self,x):
+    def tone(self,x, *, bands=((1,3350,-.20,1.40,-1.1),(2,475,.26,1.12,-.70))):
         settings={}
-        for j,hz,gain,q,depth in ((1,3350,-.20,1.40,-1.1),(2,475,.26,1.12,-.70)):
+        for j,hz,gain,q,depth in bands:
             controls=dict(used="Used",enabled=True,shape="Bell",frequency=hz,gain=gain,q=q,
                           dynamic_range=depth,dynamics_enabled="Dynamics Enabled",
                           dynamics_auto="Dynamics Auto",external_side_chain=False)
@@ -65,12 +64,12 @@ class Inserts(f.Native):
             self.fallback("Pro-Q 4",exc)
             return super().tone(x)
 
-    def tape(self,x):
+    def tape(self,x, *, drive=28., mix=29.):
         if f.power(x)<1.e-12:
             return x
         try:
             return self.process(x,"Saturn 2",dict(high_quality_mode="Superb",
-                band_1_style="Warm Tape",band_1_drive=28.,mix=29.))
+                band_1_style="Warm Tape",band_1_drive=drive,mix=mix))
         except Exception as exc:
             self.fallback("Saturn 2",exc)
             return super().tape(x)

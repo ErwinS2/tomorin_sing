@@ -382,31 +382,32 @@ def test_duels_and_main_library_do_not_invalidate_each_other(server):
             web.build_job(job)
 
 
-def test_launcher_skips_studio_without_current_mix_and_backing_modes(monkeypatch):
+@pytest.mark.parametrize("legacy", ["mix","capabilities","version"])
+def test_launcher_skips_studio_without_current_mix_and_backing_modes(monkeypatch,legacy):
     from unittest.mock import Mock, call
     busy = Mock(side_effect=OSError("already bound"))
     monkeypatch.setattr(web, "Studio", busy)
     monkeypatch.setattr(sys, "argv", ["webstudio.py"])
-    about = {"app":"tomori-local-v1", "productionModes":True}
+    current = dict(app="tomori-local-v1", displayName="tomorin_sing", partsMode=True,
+                   studio09=True, studio11=True, studio11extra=True, studio15=True,
+                   namedPresets=True, ensembleMix=True, aiHarmony=True, ensembleOnly=True, directPitch=True,
+                   pitchEngines=web.pitch_engines(), pitchDefault="base",bodyDynamics=True,version="1.2")
+    if legacy=="mix":
+        stale = [dict(current, ensembleOnly=False, wholeMix=True, fusionMix=True)]
+    elif legacy=="version":
+        stale = [dict(current,version="1.1"),{k:v for k,v in current.items() if k!="version"}]
+    else:
+        stale = [{k: v for k, v in current.items() if k != missing} for missing in current if missing!="version"]
     conn = Mock()
     conn.getresponse.return_value.read.side_effect = [
-        json.dumps(about).encode(), json.dumps(dict(about, fusionMix=True)).encode(),
-        json.dumps(dict(about, fusionMix=True, partsMode=True)).encode(),
-        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True)).encode(),
-        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole")).encode(),
-        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True)).encode(),
-        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True)).encode(),
-        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True)).encode(),
-        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True,studio11extra=True)).encode(),
-        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True,studio11extra=True,studio15=True)).encode(),
-        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True,studio11extra=True,studio15=True,displayName='tomorin_sing')).encode(),
-        json.dumps(dict(about, fusionMix=True, partsMode=True, wholeMix=True, stage06DefaultMix="whole",studio08=True,studio09=True,studio11=True,studio11extra=True,studio15=True,displayName='tomorin_sing',namedPresets=True)).encode()]
+        json.dumps(info).encode() for info in [*stale, current]]
     monkeypatch.setattr(web.http.client, "HTTPConnection", Mock(return_value=conn))
     opened = Mock()
     monkeypatch.setattr(web.webbrowser, "open", opened)
     web.main()
-    assert busy.call_args_list == [call(web.PORT+i) for i in range(8)] + [call(17882),call(17883),call(17884),call(17885)]
-    opened.assert_called_once_with(f"http://{web.HOST}:17885/")
+    ports = [*range(web.PORT, web.PORT + 8), *range(17882, 17890)][:len(stale) + 1]
+    assert busy.call_args_list == [call(port) for port in ports]
+    opened.assert_called_once_with(f"http://{web.HOST}:{ports[-1]}/")
 
 
 def test_stage07_busy_studio_fallback(monkeypatch):
@@ -442,17 +443,22 @@ def test_local_page_and_post_origin_guards(server):
     assert "Access-Control-Allow-Origin" not in headers
     about = request(server, "/api/about")[2]
     assert about["app"] == "tomori-local-v1" and about["harmonicStudio"] is True
+    assert about["version"] == "1.2"
     assert about["silkStudio"] is True
     assert about["stage06Studio"] is True
-    assert about["productionModes"] is True
-    assert about["fusionMix"] is True
     assert about["partsMode"] is True
-    assert about["wholeMix"] is True
-    assert about["stage06DefaultMix"] == "whole"
+    assert about["pitchDefault"] == "base"
+    assert [(e["letter"],e["key"]) for e in about["pitchEngines"]] == [
+        ("A","base"), ("E","e3"), ("C","r3f")]
+    assert all(e["label"] and e["note"] for e in about["pitchEngines"])
+    assert about["ensembleOnly"] is True
+    assert about["directPitch"] is True
+    assert not {"productionModes", "fusionMix", "wholeMix", "stage06DefaultMix"}.intersection(about)
     assert about["studio11extra"] is True
     assert about["studio15"] is True
     assert about["displayName"] == "tomorin_sing"
     assert about["namedPresets"] is True
+    assert about["ensembleMix"] is True and about["aiHarmony"] is True
     assert about["studio08"] is True
     assert request(server, "/api/library", headers={"Host": "other.invalid"})[0] == 403
     assert request(server, "/api/library", headers={"Sec-Fetch-Site": "cross-site"})[0] == 403
@@ -664,11 +670,11 @@ def test_classic_pair_is_local_pinned_and_restores_by_content(library, monkeypat
     assert gui.saved_preset(dict(info, index_sha256="x")) == "custom"
     assert gui.saved_preset(dict(info, model_sha256="x")) == "custom"
     job = dict(action="sing", voice="classic", song=web.mkid(song), pitch=7, rate=.52,
-               backing_mode="parts", mix_mode="whole", gain=0, room=.08, formant=0,
+               backing_mode="parts", mix_mode="ensemble", gain=0, room=.08, formant=0,
                model="untrusted.pth", index="untrusted.index")
     parsed = args_for(web.build_job(job)[1][4:])
     assert parsed.voice == "custom" and [parsed.model, parsed.index] == pair
-    assert (parsed.mix_mode, parsed.backing_mode, parsed.index_rate) == ("whole","parts",.52)
+    assert (parsed.mix_mode, parsed.backing_mode, parsed.index_rate) == ("ensemble","parts",.52)
     pair[1].write_bytes(b"wrong index")
     assert "classic" not in web.variants()
     with pytest.raises(ValueError, match="音色"):
@@ -693,7 +699,7 @@ def test_v1_defaults_and_fallbacks(library, monkeypatch):
 
     monkeypatch.setattr(v1_infer, "resolve", resolve)
     job = dict(action="sing", song=web.mkid(song), pitch=7, rate=.52, gain=0, room=.08, formant=0)
-    for expected in ("stage06", "stage14", "stage15"):
+    for expected in ("stage06", "stage14", "stage20", "stage15", "stage21"):
         installed.add(expected)
         assert web.variants()[expected]["fixed_rate"]
         browser = args_for(web.build_job(job)[1][4:])
@@ -701,16 +707,78 @@ def test_v1_defaults_and_fallbacks(library, monkeypatch):
         cli = args_for([str(song)])
         for parsed in (browser, desktop, cli):
             assert (parsed.voice, parsed.fullness, parsed.index_rate) == (expected, "natural", .52)
-            assert (parsed.backing_mode, parsed.mix_mode) == ("parts", "whole")
-    for key in ("stage14", "stage15"):
+            assert (parsed.backing_mode, parsed.mix_mode) == ("parts", "ensemble")
+    assert args_for(web.build_job(job)[1][4:]).voice=="stage21"
+    calibration = web.ROOT / "训练记录/力度24/训练/正式校准.json"
+    calibration.parent.mkdir(parents=True,exist_ok=True)
+    calibration.write_text("{}",encoding="utf8")
+    for enabled in (True, False):
+        cmd=web.build_job(dict(job,voice="stage21",body_dynamics=enabled))[1]
+        assert args_for(cmd[4:]).body_dynamics is enabled
+    with pytest.raises(ValueError,match="全音域"):
+        web.build_job(dict(job,voice="stage15",body_dynamics=True))
+    assert tuple(web.CURRENT_VOICES)==("stage21", "stage15")
+    for key in ("stage14", "stage15", "stage20", "stage21"):
         assert args_for(web.build_job(dict(job, voice=key))[1][4:]).voice == key
         for invalid in (dict(rate=.61), dict(phrasing=True), dict(fullness="smooth")):
             with pytest.raises(ValueError):
                 web.build_job(dict(job, voice=key, **invalid))
+    installed.remove("stage21")
+    with pytest.raises(ValueError, match="音色"):
+        web.build_job(dict(job,voice="stage21"))
+    installed.remove("stage20")
+    assert args_for(web.build_job(job)[1][4:]).voice == "stage15"
+    with pytest.raises(ValueError, match="音色"):
+        web.build_job(dict(job, voice="stage20"))
     installed.remove("stage15")
     with pytest.raises(ValueError, match="音色"):
         web.build_job(dict(job, voice="stage15"))
     assert args_for([str(song), "--voice", "stage15"]).voice == "stage15"
+
+
+def assert_unpublished(server, prefix, *assets):
+    """The public studio must not expose local listening pages, even on a developer install."""
+    for suffix in ("", "/", "/index.html", *("/" + name for name in assets)):
+        assert request(server, prefix + suffix)[0] == 404
+    assert request(server, prefix + "/", method="HEAD")[0] == 404
+    assert request(server, prefix + "/" + assets[0], headers={"Range": "bytes=0-3"})[0] == 404
+    assert post(server, prefix + "/", {})[0] == 404
+
+
+def test_mix_comparison_is_not_published(server):
+    base = web.TRAIN / "混音22"
+    base.mkdir()
+    (web.WEB/"mix22.html").write_text("<script>void 0;</script>", "utf8")
+    for name in ("浪漫血液_原版.wav", "浪漫血液_新版.wav", "和声.wav"):
+        (base/name).write_bytes(b"RIFF1234")
+    assert "mix22" not in request(server, "/api/about")[2]
+    assert_unpublished(server, "/mix22", "after.wav", "before.wav", "song1.wav", quote("和声.wav"))
+
+
+def test_private_library_is_not_published(server):
+    base = web.TRAIN / "高音20" / "素材库"
+    (base/"audio").mkdir(parents=True)
+    (base/"index.html").write_text("<script>void 0;</script>", "utf8")
+    (base/"clips.csv").write_bytes(b"clip_id")
+    (base/"audio"/"a01.wav").write_bytes(b"RIFF0000")
+    (base/"weights.pth").write_bytes(b"private")
+    assert_unpublished(server, "/materials", "audio/a01.wav", "clips.csv", "weights.pth")
+
+
+def test_verified_range_album_is_not_published(server):
+    root=web.TRAIN/"全音域21"
+    folder=root/"明晰版/试听"
+    (folder/"12/0").mkdir(parents=True)
+    (root/"发布").mkdir()
+    page=folder/"index.html"
+    page.write_bytes(b"<script>void 0;</script>")
+    clip=folder/"12/0/range.wav"
+    clip.write_bytes(b"RIFF0000")
+    refs={f"{pitch}/{i}/{key}.wav":assets.digest(clip)
+        for pitch in (5,12) for i in range(8) for key in ("range","regular","high")}
+    refs["index.html"]=assets.digest(page)
+    (root/"发布/对比.json").write_text(json.dumps(dict(version=1,album="detail",assets=refs)),"utf8")
+    assert_unpublished(server, "/range21", "12/0/range.wav", "12/0/regular.wav")
 
 
 def test_full_separation_and_optional_processing(library, monkeypatch):
@@ -746,12 +814,10 @@ def test_full_separation_and_optional_processing(library, monkeypatch):
     assert (silk.voice, silk.fullness, silk.index_rate) == ("silk", "natural", .52)
     stage = parse(voice="stage06")
     assert (stage.voice, stage.fullness, stage.index_rate, stage.phrasing) == ("stage06", "natural", .52, False)
-    assert stage.mix_mode == default.mix_mode == "whole" and harmonic.mix_mode == "auto"
-    assert stage.backing_mode == default.backing_mode == "parts" and harmonic.backing_mode == "smart"
-    restored = parse(voice="stage06", backing_mode="smart", mix_mode="fusion")
-    assert (restored.backing_mode,restored.mix_mode) == ("smart","fusion")
-    assert parse(voice="stage06", mix_mode="auto").mix_mode == "auto"
-    assert parse(voice="stage06", mix_mode="whole").mix_mode == "whole"
+    assert stage.mix_mode == default.mix_mode == harmonic.mix_mode == "ensemble"
+    assert stage.backing_mode == default.backing_mode == harmonic.backing_mode == "parts"
+    restored = parse(voice="stage06", backing_mode="smart", mix_mode="ensemble")
+    assert (restored.backing_mode,restored.mix_mode) == ("smart","ensemble")
     for invalid in (dict(quality="guide"), dict(dereverb=1), dict(quality="ensemble", dereverb=True),
                     dict(voice="stage06", rate=.61), dict(voice="stage06", fullness="clean"),
                     dict(voice="stage06", phrasing=True),
@@ -778,7 +844,7 @@ def test_full_separation_and_optional_processing(library, monkeypatch):
 
 
 @pytest.mark.parametrize("preset,label", [
-    ("stage15", "自适应气声"), ("stage14", "基础气声"), ("stage11", "咬字与声区"),
+    ("stage21", "全音域增强版"), ("stage20", "高音特化版"), ("stage15", "常规版"), ("stage14", "基础气声"), ("stage11", "咬字与声区"),
     ("stage07", "发声细节"), ("stage06", "咬字与共鸣"), ("silk", "平滑高音"),
 ])
 def test_archived_take_uses_current_label_without_changing_saved_voice(library, monkeypatch, preset, label):
@@ -811,11 +877,15 @@ def test_whole_song_in_catalog_and_reuse_mix(library, monkeypatch):
     assert tracks[song["id"]] == source
     info = catalog["history"][0]["info"]
     assert info == settings
-    _, cmd = web.build_job(dict(action="sing", song=song["id"], voice=info["voice_preset"],
-                                pitch=5, rate=.52, gain=0, room=.08, formant=0,
-                                backing_mode=info["backing_mode"], mix_mode=info["mix_mode"]))
+    saved = dict(action="sing", song=song["id"], voice=info["voice_preset"],
+                 pitch=5, rate=.52, gain=0, room=.08, formant=0,
+                 backing_mode=info["backing_mode"], mix_mode=info["mix_mode"])
+    with pytest.raises(ValueError, match="仅支持分轨混音"):
+        web.build_job(saved)
+    _, cmd = web.build_job(dict(saved, mix_mode="ensemble"))
     args = args_for(cmd[4:])
-    assert (args.song, args.backing_mode, args.mix_mode) == (source, "parts", "whole")
+    assert (args.song, args.backing_mode, args.mix_mode) == (source, "parts", "ensemble")
+    assert not args.ai_harmony and info["mix_mode"] == "whole"
     assert args.start == 0 and args.duration is None
 
 
@@ -823,13 +893,72 @@ def test_dry_guide_track_in_catalog(library, monkeypatch):
     take = web.OUTPUT / "三阶段"
     take.mkdir()
     (take / "处理记录.json").write_text('{"input":"测试.wav"}', "utf8")
-    for name in ("成品_测试.wav", "08_去混响导唱.wav"):
+    for name in ("成品_测试.wav", "08_去混响导唱.wav", "09_AI和声.wav", "10_纯乐器.wav", "10_无关内容.wav"):
         (take / name).write_bytes(tone())
     monkeypatch.setattr(web, "variants", lambda: {})
     catalog, tracks = web.catalog()
-    metadata = catalog["history"][0]["files"]["08"]
-    assert tracks[metadata["id"]] == take / "08_去混响导唱.wav"
+    files = catalog["history"][0]["files"]
+    for name in ("08_去混响导唱.wav", "09_AI和声.wav", "10_纯乐器.wav"):
+        assert tracks[files[name[:2]]["id"]] == take / name
+    assert take / "10_无关内容.wav" not in tracks.values()
     assert set(catalog["separation"]) == {"full", "seven", "lead", "dereverb"}
+
+
+def test_ai_harmony_job_is_explicit_and_requires_separate_lead(library, monkeypatch):
+    source = web.INPUT / "歌曲.wav"
+    backing = web.INPUT / "纯伴奏.wav"
+    for path in (source, backing):
+        path.write_bytes(tone())
+    monkeypatch.setattr(web, "variants", lambda: {k: {"fixed_rate": True} for k in ("stage14", "stage15", "stage06")})
+    monkeypatch.setattr(web, "separation_issue", lambda *args, **kwargs: "")
+    request = dict(action="sing", song=web.mkid(source), quality="full", voice="stage15",
+                   pitch=7, rate=.52, gain=0, room=.08, formant=0, compress=True,
+                   mix_mode="ensemble", backing_mode="parts")
+    _, base = web.build_job(request)
+    assert "--ai-harmony" not in base and "--harmony-gain" not in base
+    for step in (-12, 0, 7, 12):
+        _, direct = web.build_job(dict(request,pitch=str(step),ai_harmony=True))
+        parsed = args_for(direct[4:])
+        assert parsed.pitch == step and parsed.ai_harmony
+        assert parsed.literal_backing == (abs(step) != 12)
+    for gain in (-12, -2.5, 0, 6):
+        for choice in (dict(voice="stage14"), dict(quality="seven", lead=True)):
+            _, argv = web.build_job(dict(request, **choice, ai_harmony=True, harmony_gain_db=gain))
+            assert argv.count("--ai-harmony") == argv.count("--compress") == 1
+            assert float(argv[argv.index("--harmony-gain")+1]) == gain
+            assert args_for(argv[4:]).ai_harmony
+    for changes in (dict(quality="guide", backing=web.mkid(backing)), dict(quality="seven", lead=False),
+                    dict(voice="stage06"), dict(mix_mode="whole"), dict(ai_harmony="on"),
+                    dict(harmony_gain_db=True), dict(harmony_gain_db=-12.1), dict(harmony_gain_db=6.1),
+                    dict(harmony_gain_db=float("nan")), dict(harmony_gain_db=float("inf")),
+                    dict(harmony_gain_db=1, ai_harmony=False)):
+        with pytest.raises(ValueError):
+            web.build_job({**request, "ai_harmony":True, **changes})
+
+
+def test_pitch_engines_map_to_cli_for_parts_only(library,monkeypatch):
+    source=web.INPUT/"原唱.wav"
+    source.write_bytes(tone())
+    monkeypatch.setattr(web,"variants",lambda:{"stage15":{}})
+    monkeypatch.setattr(web,"separation_issue",lambda *args: "")
+    job=dict(action="sing",song=web.mkid(source),quality="full",voice="stage15",
+             pitch="7",gain=0,formant=0,room=.08,rate=.52,ai_harmony=True)
+    _, old=web.build_job(job)
+    assert args_for(old[4:]).pitch_engine == "base"
+    for key in ("base","e3","r3f"):
+        _, cmd=web.build_job(dict(job, pitch_engine=key))
+        args=args_for(cmd[4:])
+        assert cmd.count("--pitch-engine") == 1
+        assert args.pitch_engine == key and args.backing_mode == "parts"
+        assert args.literal_backing and args.pitch == 7 and args.ai_harmony
+    for invalid in ("", "pb", "r3", "any", "mel", None, 1, [], False):
+        with pytest.raises(ValueError):
+            web.build_job(dict(job, pitch_engine=invalid))
+    for mode in ("classic","smart"):
+        with pytest.raises(ValueError):
+            web.build_job(dict(job, pitch_engine="e3",backing_mode=mode))
+        with pytest.raises(SystemExit):
+            args_for(old[4:]+["--pitch-engine","e3","--backing-mode",mode])
 
 
 def test_mix_controls_and_guide_processing(library,monkeypatch):
@@ -843,17 +972,20 @@ def test_mix_controls_and_guide_processing(library,monkeypatch):
     args=args_for(cmd[4:])
     assert args.lift and args.compress and args.auto_guide and args.pitch==12
     assert args.voice=="selected"
-    assert "--backing-mode" not in cmd and "--mix-mode" not in cmd
+    assert (args.backing_mode, args.mix_mode) == ("parts", "ensemble")
+    assert cmd.count("--mix-mode") == cmd.count("--backing-mode") == 1
     for invalid in ({"voice":"missing"},{"auto_guide":1},{"lift":"yes"},{"compress":1},
                     {"mix_mode":"smart"},{"mix_mode":[]},{"mix_mode":None},
                     {"backing_mode":"auto"},{"backing_mode":False},{"backing_mode":None}):
         with pytest.raises(ValueError):web.build_job({**job,**invalid})
     for backing in ("parts", "smart", "classic"):
+        _, cmd = web.build_job(dict(job, backing_mode=backing, mix_mode="ensemble"))
+        args = args_for(cmd[4:])
+        assert (args.backing_mode, args.mix_mode) == (backing, "ensemble")
+        assert cmd.count("--compress") == 1
         for mode in ("fusion", "whole", "auto", "native", "classic"):
-            _, cmd = web.build_job(dict(job, backing_mode=backing, mix_mode=mode))
-            args = args_for(cmd[4:])
-            assert (args.backing_mode, args.mix_mode) == (backing, mode)
-            assert cmd.count("--compress") == 1
+            with pytest.raises(ValueError, match="仅支持分轨混音"):
+                web.build_job(dict(job, backing_mode=backing, mix_mode=mode))
 
 
 def test_transfer_paths_and_export(server):

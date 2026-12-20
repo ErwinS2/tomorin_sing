@@ -1,15 +1,15 @@
-"""Install the published tomorin_sing weights or restore an original v1 backup."""
+"""Install full-range and regular voices, with offline support for previous v1 backups."""
 import argparse
 import hashlib
 from pathlib import Path
 from zipfile import BadZipFile, ZIP_STORED, ZipFile
 
 from assets import ROOT, digest, download
-from cover.v1_infer import BUNDLE, AIRFLOW, ADAPTIVE, resolve
+from cover.v1_infer import BUNDLE, AIRFLOW, ADAPTIVE, RANGE, resolve
 
-RELEASE = "tomorin_sing-v1.0.2-weights.zip"
-URL = "https://github.com/ErwinS2/tomorin_sing/releases/download/v1.0.2/" + RELEASE
-SHA256 = "f03128c6e97bf9444a1dd7d00b2ced89825271c21986eea7bf3baf06c67a692a"
+RELEASE = "tomorin_sing-v1.2.0-weights.zip"
+URL = "https://github.com/ErwinS2/tomorin_sing/releases/download/v1.2.0/" + RELEASE
+SHA256 = "721023e458c45c1196d3180120c349dcb33967242579148f39c45cc512066ca3"
 
 # Release archives use feature names. Preserve the installed paths from earlier
 # versions so existing projects and the model's signed-off checks still work.
@@ -47,6 +47,21 @@ PUBLIC = {
     BUNDLE[7]: (276, "2601c78cbd3d181c6167adf390696fe7a07566f0ef3ff3d9449644826e3cc647"),
 }
 
+EXTENSION = {
+    "训练记录/高音20/模型/voice-15.pth": ("weights/high-register.pth", 55768441, "483c2bba78da1110b81a86d77616f95f5731351152fc9f015e8c169be5efc26b"),
+    "训练记录/高音20/训练配置.json": ("metadata/high-register.json", 1760, "e05baa3146f5a1a72b782c7ce41824140564e30823747d2d91ff24a224ea2404"),
+    "训练记录/高音20/候选15.json": ("metadata/high-checkpoint.json", 279, "edc7031463d1926ece6156bd16e4d39a43c12548dd05f97222bae6e585d2d1ca"),
+    "训练记录/高音20/评测/选轮.json": ("metadata/high-selection.json", 68, "f6496d6c3f5c34681d09bcc687dc7292c00f72aacb694ff8da0e9b40c56ab063"),
+    "训练记录/全音域21/发布/音域.pt": ("weights/full-range.pt", 353695, "6823f1bb4e1ff456e74f4654b70afe372d78819f692381186da935c02ef0e15d"),
+    "训练记录/全音域21/发布/启用.json": ("metadata/full-range.json", 1095, "07dda136994b6ef6fb62bac72830e3be06ce999918ae7ab02e6886e4a460c9c4"),
+    "训练记录/力度24/训练/正式校准.json": ("metadata/voice-dynamics.json", 71, "3a92d7825c0d30fc7e18a0445266cbc3b8a0647edbadd84fbc37ebdae8c40a96"),
+}
+LEGACY_FILES, LEGACY_PUBLIC = FILES, PUBLIC
+EXTRA = {name: (size, sha) for name, (_, size, sha) in EXTENSION.items()}
+ARCHIVE_NAMES.update({name: values[0] for name, values in EXTENSION.items()})
+FILES = {**LEGACY_FILES, **EXTRA}
+PUBLIC = {**LEGACY_PUBLIC, **EXTRA}
+
 
 def local(name):
     path = ROOT / name
@@ -56,15 +71,18 @@ def local(name):
 
 
 def profile(entries):
-    for files in (PUBLIC, FILES):
+    for files in (PUBLIC, FILES, LEGACY_PUBLIC, LEGACY_FILES):
         if entries == files:
             return files
     raise ValueError("音色包文件与发布记录不一致，请检查版本和 SHA-256")
 
 
-def check():
+def check(*, legacy_ok=False):
     entries = {}
-    for name in FILES:
+    expected = FILES
+    if legacy_ok and set(BUNDLE).issubset(FILES) and not any(local(p).exists() for p in EXTENSION):
+        expected = LEGACY_PUBLIC
+    for name in expected:
         path = local(name)
         if not path.is_file():
             raise ValueError(f"缺少 {name}，请运行 python voicepack.py --download")
@@ -72,13 +90,16 @@ def check():
     profile(entries)
     resolve(AIRFLOW)
     resolve(ADAPTIVE)
+    if set(EXTENSION).issubset(entries):
+        resolve(RANGE)
+    return entries
 
 
 def export(path):
-    check()
+    files = check(legacy_ok=True)
     path.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(path, "x", compression=ZIP_STORED) as bundle:
-        for name in FILES:
+        for name in files:
             bundle.write(local(name), name)
     with ZipFile(path) as bundle:
         verify(bundle)
@@ -86,16 +107,17 @@ def export(path):
 
 def verify(bundle):
     names = bundle.namelist()
-    if len(names) != len(FILES):
+    expected = FILES if len(names) == len(FILES) else LEGACY_FILES
+    if len(names) != len(expected) or len(set(names)) != len(names):
         raise ValueError("音色包文件清单不匹配")
-    if set(names) == set(FILES):
-        paths = {name: name for name in FILES}
-    elif set(ARCHIVE_NAMES) == set(FILES) and set(names) == set(ARCHIVE_NAMES.values()):
-        paths = ARCHIVE_NAMES
+    if set(names) == set(expected):
+        paths = {name: name for name in expected}
+    elif set(expected).issubset(ARCHIVE_NAMES) and set(names) == {ARCHIVE_NAMES[k] for k in expected}:
+        paths = {k: ARCHIVE_NAMES[k] for k in expected}
     else:
         raise ValueError("音色包文件清单不匹配")
     entries = {}
-    for name in FILES:
+    for name in expected:
         info = bundle.getinfo(paths[name])
         sizes = {m[name][0] for m in (PUBLIC, FILES) if name in m}
         if (info.compress_type != ZIP_STORED or info.file_size not in sizes
@@ -109,6 +131,11 @@ def verify(bundle):
 def restore(path):
     with ZipFile(path) as bundle:
         files, paths = verify(bundle)
+        # The complete original nine-file backup has equivalent private receipts.
+        # Never overwrite those receipts with the compact public ones on upgrade.
+        if files is PUBLIC and all(local(n).is_file() and digest(local(n)) == sha
+                                   for n, (_, sha) in LEGACY_FILES.items()):
+            files = FILES
         missing = []
         for name, (_, sha) in files.items():
             dest = local(name)
@@ -122,7 +149,7 @@ def restore(path):
             with bundle.open(paths[name]) as src, dest.open("xb") as out:
                 while chunk := src.read(1024 * 1024):
                     out.write(chunk)
-    check()
+    check(legacy_ok=files is LEGACY_FILES or files is LEGACY_PUBLIC)
 
 
 def install():
@@ -136,9 +163,9 @@ def install():
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="tomorin_sing · 自适应气声与基础气声的配套权重和索引")
+    parser = argparse.ArgumentParser(description="tomorin_sing · 全音域增强版与常规版配套文件")
     action = parser.add_mutually_exclusive_group(required=True)
-    action.add_argument("--download", action="store_true", help="从 GitHub 下载并校验两种气声模式的配套文件")
+    action.add_argument("--download", action="store_true", help="从 GitHub 下载并校验配套权重、索引和力度参数")
     action.add_argument("--check", action="store_true", help="核验本机歌声模型和检索索引")
     action.add_argument("--export", type=Path, metavar="ZIP", help="新建本机备份，禁止覆盖")
     action.add_argument("--restore", type=Path, metavar="ZIP", help="从音色包恢复缺失文件")
@@ -154,4 +181,7 @@ if __name__ == "__main__":
             check()
     except (OSError, BadZipFile, ValueError, RuntimeError) as exc:
         parser.exit(1, f"操作失败。{exc}\n")
-    print(f"tomorin_sing · 自适应气声与基础气声校验通过，共 {len(FILES)} 个文件")
+    if all(local(name).is_file() for name in FILES):
+        print(f"tomorin_sing · 全音域增强版与常规版校验通过，共 {len(FILES)} 个文件")
+    else:
+        print("旧音色包校验通过。运行 python voicepack.py --download 可补齐全音域增强版。")

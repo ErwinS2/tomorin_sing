@@ -10,14 +10,22 @@ import torch
 from assets import ROOT, digest
 from cover import audio, voice
 from cover.pitch import note_metrics
+from training import thermal
+from training.gpu_slot import gpu_task
 from training.tone import estimate
 
 
+@gpu_task
 def evaluate(source, model, index, device, rate):
+    def check(*_):
+        if str(device).startswith("cuda"):
+            thermal.pause_if_hot(block=True)
+
     stem = audio.decode(source, 0, None)
+    check()
     x, f0, bounds, plan = voice.analyze(stem, device, 0)
     voice.clean()
-    result = voice.convert(x, f0, bounds, plan, device, rate, len(stem), lambda *_: None, model, index)
+    result = voice.convert(x, f0, bounds, plan, device, rate, len(stem), check, model, index)
     voice.clean()
     dry = audio.ride_voice(stem, result)
     _, converted, _, _ = voice.analyze(np.column_stack([dry, dry]), device, 0)

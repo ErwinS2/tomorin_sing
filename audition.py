@@ -13,7 +13,13 @@ import soundfile as sf
 
 ROOT = Path(__file__).resolve().parent
 SR = 44100
-TRACKS = ("AI 成品", "原曲", "AI 干声", "原人声", "原伴奏")
+TRACKS = ("AI 成品", "原曲", "AI 干声", "原人声", "原伴奏", "AI 和声", "纯乐器")
+BASE_TRACKS = 5
+
+
+def harmony_skipped(info):
+    detail = info.get("harmony_processing")
+    return isinstance(detail, dict) and detail.get("converted") is False
 
 
 class Tracks:
@@ -23,6 +29,15 @@ class Tracks:
         for name, pattern in [("mix", "成品*.wav"), ("vocals", "01_*.wav"),
                               ("music", "02_*.wav"), ("dry", "05_*.wav")]:
             self.files[name] = stack.enter_context(sf.SoundFile(next(folder.glob(pattern))))
+        self.sources = {0: "mix", 2: "dry", 3: "vocals", 4: "music"}
+        # Keep the original five shortcut keys stable. A skipped 09 is a silent DAW placeholder.
+        for key, name, filename in [(5, "harmony", "09_AI和声.wav"), (6, "band", "10_纯乐器.wav")]:
+            path = folder / filename
+            if (name == "harmony" and harmony_skipped(self.info)) or not path.is_file() or path.is_symlink():
+                continue
+            self.files[name] = stack.enter_context(sf.SoundFile(path))
+            self.sources[key] = name
+        self.available = frozenset((*self.sources, 1))
         self.frames = self.files["mix"].frames
         if not self.frames or any(f.frames != self.frames or f.samplerate != SR
                                   or f.channels not in (1, 2) for f in self.files.values()):
@@ -38,7 +53,9 @@ class Tracks:
             return block if f.channels == 2 else np.repeat(block, 2, axis=1)
         if which == 1:
             return (read_one("vocals")+read_one("music")) * np.float32(self.reference_gain)
-        return read_one({0:"mix", 2:"dry", 3:"vocals", 4:"music"}[which])
+        if which not in self.sources:
+            raise ValueError("当前作品没有可试听的这条分轨。")
+        return read_one(self.sources[which])
 
     def waveform(self, columns=240, which=0, stop=None):
         frames = max(1, (self.frames+columns-1)//columns)
@@ -62,6 +79,7 @@ class Engine:
         self.seek = None
         self.position = 0
         self.waveforms = {}
+        self.available = frozenset()
 
     def load_waveform(self, track):
         # Read a track on first selection, without moving the playback handles.
@@ -77,6 +95,7 @@ class Engine:
             with ExitStack() as stack:
                 tracks = Tracks(self.folder, stack)
                 tracks.info["samples_per_channel"] = tracks.frames
+                self.available = tracks.available
                 self.waveforms[0] = tracks.waveform(stop=self.stop)
                 self.events.put((tracks.info, self.waveforms[0]))
                 while not self.stop.is_set():

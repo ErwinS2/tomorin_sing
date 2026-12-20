@@ -3,6 +3,7 @@ import argparse
 import json
 import math
 import os
+from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
 import shutil
@@ -12,13 +13,21 @@ import traceback
 import warnings
 
 from assets import ROOT, VOICE_LABELS as INSTALLED_LABELS, digest, local_voice, architecture_preset
+from cover import pitch_choices
+from training import thermal
+from training.gpu_slot import gpu_slot
 
-V1_LABELS = {"stage15": "自适应气声", "stage14": "基础气声"}
+STUDIO_VERSION = "1.2"
+V1_LABELS = {"stage21": "全音域增强版", "stage15": "常规版", "stage20": "高音特化版", "stage14": "基础气声"}
+CURRENT_VOICES = ("stage21", "stage15")
 VOICE_LABELS = {**INSTALLED_LABELS, "stage11": "咬字与声区", **V1_LABELS}
 STUDIO_VOICES = (*V1_LABELS, "stage06")
 PERFORMANCE_VOICES = (*STUDIO_VOICES, "stage11")
 # Saved projects store the original identifiers. Expose descriptive names at the CLI boundary.
 VOICE_OPTIONS = {
+    "high": "stage20",
+    "range": "stage21",
+    "regular": "stage15",
     "adaptive": "stage15",
     "airflow": "stage14",
     "articulation": "stage11",
@@ -49,6 +58,10 @@ def progress(percent, message):
     print(f"[{int(percent)}%] {message}", flush=True)
 
 
+def body_profile_available(root):
+    return (root / "训练记录/力度24/训练/正式校准.json").is_file()
+
+
 def default_voice():
     """Prefer the latest installed voice. The render checks its complete manifest."""
     for key in V1_LABELS:
@@ -62,12 +75,17 @@ def default_voice():
 
 
 def args_for(argv=None):
-    parser = argparse.ArgumentParser(description="tomorin_sing · 本机歌曲分离、RVC v2 歌声转换及混音")
+    parser = argparse.ArgumentParser(description=f"tomorin_sing v{STUDIO_VERSION} · 本机歌曲分离、RVC v2 歌声转换及混音")
+    parser.add_argument("--version", action="version", version=f"tomorin_sing v{STUDIO_VERSION}")
     parser.add_argument("song", type=Path, help="本地歌曲，指定 --backing 时为独立导唱")
     parser.add_argument("--backing", type=Path, help="与导唱对齐的独立伴奏，跳过歌曲分离")
     parser.add_argument("--quality", choices=["seven", "full"], default="full",
                         help="默认 full 使用七模型、主唱提取和去混响，seven 允许独立选择后两步")
-    parser.add_argument("--lead", action="store_true", help="只转换主唱，将和声保留在伴奏中")
+    parser.add_argument("--lead", action="store_true", help="分离主唱，默认将和声保留在伴奏中")
+    parser.add_argument("--ai-harmony", action="store_true",
+                        help="分轨混音中检测并独立转换和声，支持高音特化版、常规版、全音域增强版和基础气声")
+    parser.add_argument("--harmony-gain", type=float, default=0.,
+                        help="AI 和声相对自动混音的增益，-12 至 +6 dB")
     parser.add_argument("--dereverb", action="store_true", help="seven 模式下对导唱去混响，full 已启用")
     parser.add_argument("--pitch-motion", choices=["legacy", "voiced"], default="legacy",
                         help="咬字与共鸣模式的基频差分。legacy 复现原设置，voiced 只对相邻有声帧作差")
@@ -76,10 +94,12 @@ def args_for(argv=None):
     parser.add_argument("--backing-mode", choices=["parts", "smart", "classic"],
                         help="parts 分声部移调，smart 保护鼓点，"
                              "classic 整条伴奏一起移调。伴奏保持原调时跳过移调处理")
-    parser.add_argument("--mix-mode", choices=["fusion", "whole", "auto", "native", "classic"],
-                        help="whole 整曲混音，fusion 人声融合，"
-                             "auto 基础插件混音。这三种方式优先使用本机插件。"
-                             "native 使用内置自适应混音，classic 沿用原混音")
+    parser.add_argument("--pitch-engine", choices=pitch_choices.CHOICES,
+                        help="分声部移调算法，" + "，".join(
+                            f"{key}（{pitch_choices.LETTERS[key]} · {pitch_choices.LABELS[key]}）"
+                            for key in pitch_choices.CHOICES))
+    parser.add_argument("--mix-mode", choices=["ensemble"], default="ensemble",
+                        help="分轨混音，优先使用本机插件")
     parser.add_argument("--pitch", default="auto", help="auto、octave（自动分担）、octave9（模型升9后升3）、post12（原调生成后升八度）或 -12 至 +12 的整数半音")
     parser.add_argument("--formant", type=float, default=0., help="共振峰偏移 -3 到 +3 半音，0 关闭，保持旋律音高")
     parser.add_argument("--gain", type=float, default=0, help="人声音量增益，单位 dB")
@@ -87,8 +107,8 @@ def args_for(argv=None):
     parser.add_argument("--retrieval", choices=("base",), default="base", help=argparse.SUPPRESS)
     parser.add_argument("--room", type=float, default=.065, help="立体声混响量，0 至 0.3")
     parser.add_argument("--lift", action="store_true", help="变声后轻度补偿弱唱，最高 2.5 dB")
-    parser.add_argument("--compress", action="store_true", help="轻度压缩人声并匹配响度")
-    parser.add_argument("--dual-compress", action="store_true", help="为整曲混音增加第一级快压，同时开启原有慢压")
+    parser.add_argument("--body-dynamics", action="store_true", help="本色力度仅适用于全音域增强版，在压缩前保留基频、增强主唱强弱变化")
+    parser.add_argument("--compress", "--dual-compress", action="store_true", help="启用人声双级压缩与联动总线")
     parser.add_argument("--literal-backing", action="store_true", help="指定整数升降调时，伴奏按相同半音数移调，不取最近的八度")
     parser.add_argument("--auto-guide", action="store_true", help="变声前自动检查及优化导唱，保留原分轨")
     parser.add_argument("--phrasing",action="store_true",help="有周期证据时填补短漏音，保护辅音和换气")
@@ -103,22 +123,23 @@ def args_for(argv=None):
     parser.add_argument("--independent-stems", action="store_true", help="单独保存 01/02，不复用相同分轨的硬链接")
     voices = parser.add_mutually_exclusive_group()
     voices.add_argument("--voice", type=voice_preset, metavar="MODE",
-                        help="默认 adaptive（自适应气声），airflow（基础气声）用于对照。"
+                        help="优先 range（全音域增强版），regular（常规版，兼容原 adaptive 自适应气声）。"
                              "其他可用模式取决于本机已安装的音色。"
                              + " ".join(f"{key}（{VOICE_LABELS[value]}）"
-                                        for key, value in list(VOICE_OPTIONS.items())[2:]))
+                                        for key, value in VOICE_OPTIONS.items() if key not in ('range','regular','adaptive')))
     voices.add_argument("--model", type=Path, help="其他可信 RVC v2 F0 推理权重")
     parser.add_argument("--index", type=Path, help="可信的配套 FAISS 索引，用于自定义模型")
     args = parser.parse_args(argv)
     args.voice = "custom" if args.model else (args.voice or default_voice())
+    if args.body_dynamics and args.voice != "stage21":
+        parser.error("本色力度仅适用于全音域增强版")
     if args.backing_mode is None:
-        args.backing_mode = "parts" if args.voice in PERFORMANCE_VOICES else "smart"
-    if args.mix_mode is None:
-        args.mix_mode = "whole" if args.voice in PERFORMANCE_VOICES else "auto"
-    if args.dual_compress:
-        if args.mix_mode != "whole":
-            parser.error("双级压缩仅适用于整曲混音")
-        args.compress = True
+        args.backing_mode = "parts"
+    if args.backing_mode == "parts":
+        args.pitch_engine = args.pitch_engine or pitch_choices.DEFAULT
+    elif args.pitch_engine is not None:
+        parser.error("--pitch-engine 需要分声部移调，请使用 --backing-mode parts")
+    args.dual_compress = args.compress
     if args.fullness is None:
         args.fullness = "natural" if args.voice in ("harmonic","silk",*PERFORMANCE_VOICES) else "base"
     valid_modes = {"harmonic": ("natural","clean","smooth"), "silk": ("natural",),
@@ -143,7 +164,8 @@ def args_for(argv=None):
         except ValueError:
             parser.error("音高应为 auto、octave、octave9、post12 或 -12 至 +12 的整数半音")
     for name, lo, hi in [("start", 0, math.inf), ("duration", 1, math.inf), ("gain", -12, 12),
-                         ("index_rate", 0, 1), ("room", 0, .3), ("formant", -3, 3), ("noise_scale",0,1)]:
+                         ("index_rate", 0, 1), ("room", 0, .3), ("formant", -3, 3), ("noise_scale",0,1),
+                         ("harmony_gain", -12., 6.)]:
         value = getattr(args, name)
         if value is not None and (not math.isfinite(value) or not lo <= value <= hi):
             parser.error(f"{name} 超出范围 [{lo}, {hi}]")
@@ -165,12 +187,20 @@ def args_for(argv=None):
         args.quality = "guide"
     elif args.quality == "full":
         args.lead = args.dereverb = True
+    if args.ai_harmony and (args.voice not in V1_LABELS
+                            or args.backing or not args.lead):
+        parser.error("AI 和声需要支持的气声音色和原曲主唱分离")
+    if not args.ai_harmony and args.harmony_gain:
+        parser.error("和声音量需要同时开启 --ai-harmony")
+    # For a whole octave, keep pitch_plan's zero backing shift. Only an
+    # explicit CLI --literal-backing should force the instruments up or down.
+    if args.backing_mode=="parts" and isinstance(args.pitch,int) and abs(args.pitch)!=12:
+        args.literal_backing = True
     return args
 
 
 def prepare_stems(args, device):
     from cover import audio
-    os.environ.setdefault("RVC_THERMAL_GUARD", "1")
     from cover import full_separation
     song, vocals, main, guide, stats = full_separation.extract(
         args.song, args.start, args.duration, args.lead, device, progress,
@@ -202,6 +232,18 @@ def prepare_stems(args, device):
 def run(args):
     started = time.monotonic()
     progress(1, "正在初始化音频引擎")
+    import torch
+    device = args.device
+    if device == "auto":
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    if device == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("未检测到可用的 CUDA，请检查显卡驱动和 PyTorch 安装。")
+    with ExitStack() as resources:
+        resources.enter_context(gpu_slot(device))
+        return _run(args, device, started, release_gpu=resources.close)
+
+
+def _run(args, device, started, *, release_gpu=None):
     if args.voice in V1_LABELS:
         from cover import v1_infer
         model, index, experiment = v1_infer.resolve(args.voice)
@@ -222,11 +264,6 @@ def run(args):
             raise ValueError("所选模型或索引与验证记录不匹配")
     import torch
     from cover import audio, voice
-    device = args.device
-    if device == "auto":
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-    if device == "cuda" and not torch.cuda.is_available():
-        raise RuntimeError("未检测到可用的 CUDA，请检查显卡驱动和 PyTorch 安装。")
     torch.set_num_threads(min(6, os.cpu_count() or 1))
     hw = torch.cuda.get_device_name(0) if device == "cuda" else "CPU"
     progress(3, f"正在解码  ·  {hw}")
@@ -241,6 +278,9 @@ def run(args):
     else:
         song, vocals, lead, guide, stem_stats, separators = prepare_stems(args, device)
         voice.clean()
+    # Direct guides and all-cache hits may not have entered any GPU stage yet.
+    if device == "cuda":
+        thermal.pause_if_hot(block=True)
     n = len(song)
     progress(52, "RMVPE 正在分析旋律与音域")
     x, pitch, cuts, plan = voice.analyze(guide, device, args.pitch)
@@ -269,6 +309,8 @@ def run(args):
     progress(61, f"人声 {plan['voice_semitones']:+d} 半音，伴奏 {plan['backing_semitones']:+d} 半音  ·  加载音色")
     def update(done, total):
         progress(61+24*done/total, f"AI 歌声转换  {done}/{total}")
+        if device == "cuda":
+            thermal.pause_if_hot(block=True)
     if selected_hash and digest(model)!=selected_hash:
         raise ValueError("分离期间优选模型已更新，请重新生成以采用新版本。")
     plan["retrieval_mode"] = args.retrieval
@@ -320,55 +362,65 @@ def run(args):
         from cover.formant import shift_formants
         progress(86, f"保持音高，调整共振峰 {args.formant:+g} 半音")
         y = shift_formants(y, args.formant, audio.SR)
-    progress(89, "恢复乐句动态与换气，匹配伴奏调性")
+    progress(86 if args.ai_harmony else 89, "恢复乐句动态与换气，匹配伴奏调性")
     # These voices already apply light guide following and onset protection.
     dry = y if args.voice in PERFORMANCE_VOICES else audio.ride_voice(reference, y)
     if args.fullness in ("dynamics","both"):
         from cover.fullness import reshape_dynamics
         dry = reshape_dynamics(dry, pitch, plan)
-    del reference
     if args.lift:
         from cover.voice_body import lift_voice
         dry = lift_voice(dry, pitch, enabled=True)
-    if args.compress and args.mix_mode == "classic":
-        from cover.mix_compressor import compress_vocal
-        plan["compressor"]={}
-        dry = compress_vocal(dry,report=plan["compressor"])
-    del x, y
+    if args.body_dynamics:
+        from cover.voice_dynamics import enhance
+        dry, plan["body_contour"] = enhance(dry, reference, pitch, plan["voice_semitones"])
+    del x, y, reference
+    chorus = None
+    stems, harmony_info = {}, {}
+    if args.ai_harmony:
+        from cover import harmony
+        # Only the manual +12 setting with unshifted instruments is lead-only.
+        # Auto and the dedicated octave presets can also yield a +12 lead.
+        keep_pitch = args.pitch == 12 and plan["backing_semitones"] == 0
+        harmony_steps = 0 if keep_pitch else plan["voice_semitones"]
+        harmony_post = 0 if keep_pitch else plan["vocal_post_semitones"]
+        progress(86, "检测独立和声，排除主唱残留" + (" · AI 和声保持原调" if keep_pitch else ""))
+        chorus, harmony_info = harmony.convert(vocals, lead, harmony_steps, device,
+            preset=args.voice, post=harmony_post, formant=args.formant,
+            noise_scale=args.noise_scale, progress=lambda fraction, msg: progress(86+3*fraction,msg))
+        if not harmony_info["converted"]:
+            progress(89,harmony_info["reason"])
+        voice.clean()
     if args.backing_mode == "parts":
-        from cover import parts as backing_engine
+        from cover import music17 as backing_engine
         shift_stage = "一次分析伴奏各声部"
     else:
         from cover import backing as backing_engine
         shift_stage = "保护鼓点和镲片"
-    source_band = guide_backing if args.backing else song - lead
+    # Subtract the *whole* original vocal before pitching. A second harmony on
+    # top of an already transposed backing would leave the original singer in.
+    source_band = guide_backing if args.backing else song - (vocals if args.ai_harmony else lead)
     shift_info = {}
-    progress(90, "准备伴奏与移调" if plan["backing_semitones"] else "伴奏保持原调，跳过移调")
+    engine_opts = {"engine": args.pitch_engine} if args.pitch_engine else {}
+    engine_name = pitch_choices.LABELS.get(args.pitch_engine, "伴奏移调")
+    progress(90, "准备伴奏 · " + engine_name if plan["backing_semitones"] else "伴奏保持原调，跳过移调")
     backing = backing_engine.transpose(source_band, plan["backing_semitones"], device=device,
-        mode=args.backing_mode, report=shift_info,
+        mode=args.backing_mode, report=shift_info, **engine_opts,
         progress=lambda i,n: progress(90+3*i/n, f"{shift_stage}  {i}/{n}"))
     del source_band
     voice.clean()
+    # All remaining processing is CPU-only. Let the next source separation
+    # start while the isolated VST host renders the current song.
+    if release_gpu is not None:
+        release_gpu()
     progress(94, "匹配人声、伴奏和混响，检查输出峰值")
-    if args.mix_mode == "classic":
-        mix, wet, metrics = audio.master(song, backing, dry, args.gain, args.room)
-        metrics["production"] = dict(plugins=[], fallbacks=[])
-    else:
-        options = {}
-        if args.mix_mode in ("fusion", "whole"):
-            if args.dual_compress:
-                from cover.transient11 import render
-            elif args.mix_mode == "whole":
-                from cover.whole import render
-            else:
-                from cover.fusion import render
-            options["original_lead"] = lead
-        else:
-            from cover.production import render
-        mix, wet, dry, backing, metrics = render(song, backing, dry, guide, pitch, plan["voice_semitones"],
-            args.gain, args.room, compress=args.compress, mode=args.mix_mode, **options)
-        if args.compress:
-            plan["compressor"] = metrics["production"]["compressor"]
+    from cover.ensemble import render
+    mix, wet, dry, backing, metrics = render(song, backing, dry, guide, pitch, plan["voice_semitones"],
+        args.gain, args.room, compress=args.compress, original_lead=lead, harmony=chorus,
+        harmony_db=args.harmony_gain, stems=stems if args.ai_harmony else None,
+        **({"parallel":True,"preserve_dynamics":True} if args.body_dynamics else {}))
+    if args.compress:
+        plan["compressor"] = metrics["production"]["compressor"]
     metrics["production"]["fallbacks"][:0] = shift_info["fallbacks"]
     for message in metrics["production"]["fallbacks"]:
         progress(95, message)
@@ -388,8 +440,10 @@ def run(args):
         audio.save(folder/"08_去混响导唱.wav", guide)
     audio.save(folder/"05_AI干声.wav", dry)
     audio.save(folder/"06_AI人声混音轨.wav", wet)
-    if args.lead or plan["backing_semitones"] or args.mix_mode != "classic":
-        audio.save(folder/"07_混音用伴奏.wav", backing)
+    audio.save(folder/"07_混音用伴奏.wav", backing)
+    if args.ai_harmony:
+        audio.save(folder/"09_AI和声.wav", stems["harmony"])
+        audio.save(folder/"10_纯乐器.wav", stems["music"])
     result = folder / f"成品_{name[:40]}_AI翻唱.wav"
     audio.save(result, mix, final=True)
     song_hash = digest(args.song)
@@ -400,12 +454,18 @@ def run(args):
         if attribution.is_file():
             shutil.copyfile(attribution, folder/"样例来源.md")
     report = {
+        "studio_version": STUDIO_VERSION,
         "full_song": args.start == 0 and args.duration is None,
         "independent_stems": args.independent_stems,
         "input": args.song.name, "input_sha256": song_hash, "offset_seconds": args.start,
         "duration_seconds": round(n/audio.SR, 6), "samples_per_channel": n, "sample_rate": audio.SR,
         "backing_mode": args.backing_mode, "mix_mode": args.mix_mode,
+        "pitch_engine": args.pitch_engine,
         "backing_processing": shift_info,
+        "ai_harmony":args.ai_harmony, "harmony_gain_db":args.harmony_gain,
+        "harmony_processing":harmony_info,
+        "dual_compress":args.compress,
+        "body_dynamics":args.body_dynamics,
         "bits": 24, "hardware": hw, "quality": args.quality, "lead_only": args.lead,
         "separators": separators, "separation_cache": stem_stats,
         "dereverb": args.dereverb, "fullness": args.fullness,

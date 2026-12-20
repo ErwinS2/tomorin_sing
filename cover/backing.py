@@ -4,6 +4,7 @@ import numpy as np
 
 from assets import ROOT, digest
 from cover import audio
+from training.gpu_slot import gpu_task
 
 SR = audio.SR
 DRUM_WEIGHTS = ROOT/"models"/"backing"/"hdemucs_high_trained.pt"
@@ -23,6 +24,7 @@ def drum_model(device):
     return net.eval().requires_grad_(False).to(device)
 
 
+@gpu_task
 def drum_stem(x, device, *, model=None, progress=None):
     """Discard edge predictions, crossfade the inner estimates in a common stereo timeline."""
     import torch

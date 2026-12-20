@@ -16,6 +16,7 @@ import tempfile
 
 from assets import ROOT, digest
 from training import sep_fetch as fetch, sep_post as post
+from training.gpu_slot import gpu_task
 
 HOME = ROOT / "分轨库" / "ugamii"
 PACKAGES = ROOT / ".cache" / "sep3pkgs"
@@ -83,6 +84,7 @@ def _thermal_guard(device):
             os.environ.pop("RVC_THERMAL_GUARD", None)
 
 
+@gpu_task
 def extract(path, start, duration, lead, device, progress, *, dereverb=True, cache=True):
     """Return aligned stereo song, vocals, wet main, RVC guide and cache stats."""
     import numpy as np
@@ -172,17 +174,23 @@ def _seven(song, device, update):
     with tempfile.TemporaryDirectory(prefix="ug7-", dir=scratch) as tmp:
         root = Path(tmp)
         np.save(root / "input.npy", song, allow_pickle=False)
+        # extract() owns the GPU slot until this child exits. The worker must
+        # not acquire it again across the process boundary.
         command = [sys.executable, "-m", "cover.full_separation", tmp, device]
         tail = deque(maxlen=15)
+        fraction = 0.
         with subprocess.Popen(command, cwd=ROOT, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as proc:
             try:
                 for line in proc.stdout:
                     if line.startswith(_PREFIX):
-                        update(*json.loads(line[len(_PREFIX):]))
+                        fraction, label = json.loads(line[len(_PREFIX):])
+                        update(fraction, label)
                     elif line.strip():
                         tail.append(line.strip())
+                        if line.startswith("GPU "):
+                            update(fraction, line.strip())
                 if proc.wait():
                     raise RuntimeError("七模型离线分离失败\n" + "\n".join(tail)[-1600:])
             finally:

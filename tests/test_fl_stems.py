@@ -22,7 +22,7 @@ def test_aligned_mix_and_preserve_edits(tmp_path,compressed,shift):
     (tmp_path/"处理记录.json").write_text(json.dumps(data),"utf8")
     folder=export_mix(tmp_path)
     assert folder==export_mix(tmp_path)
-    assert ("已经轻压缩" in (folder/"混音说明.txt").read_text("utf-8-sig"))==compressed
+    assert ("已经压缩" in (folder/"混音说明.txt").read_text("utf-8-sig"))==compressed
     sources=[]
     for name in TRACKS:
         path=folder/name

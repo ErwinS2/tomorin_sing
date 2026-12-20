@@ -79,11 +79,13 @@ def test_cli_offers_pitch_and_the_20_epoch_fallback(tmp_path, monkeypatch):
     song = str(p)
     args = args_for([song])
     assert args.index_rate == .52 and args.voice == "stage06" and args.fullness == "natural"
-    assert (args.backing_mode, args.mix_mode) == ("parts", "whole")
+    assert (args.backing_mode, args.mix_mode) == ("parts", "ensemble")
     assert args_for([song, "--voice", "harmonic"]).voice == "harmonic"
     assert args.quality == "full" and args.lead and args.dereverb
     assert args_for([song,"--voice","selected"]).index_rate == .55
-    for name in set(assets.VOICE_LABELS) - {"archPitch", "harmonic", "silk", "selected", "stage06"}:
+    # The CLI alias high selects the high-register generator, never the old augmentation run.
+    assert args_for([song, "--voice", "high"]).voice == "stage20"
+    for name in set(assets.VOICE_LABELS) - {"archPitch", "harmonic", "silk", "selected", "stage06", "high"}:
         with pytest.raises(SystemExit):
             args_for([song, "--voice", name])
     for quality in ("quick", "studio", "ensemble"):
@@ -97,3 +99,4 @@ def test_cli_offers_pitch_and_the_20_epoch_fallback(tmp_path, monkeypatch):
     backing.touch()
     guide = args_for([song,"--backing",str(backing)])
     assert guide.quality == "guide" and not guide.lead and not guide.dereverb
+    assert (guide.backing_mode, guide.mix_mode, guide.ai_harmony) == ("parts", "ensemble", False)

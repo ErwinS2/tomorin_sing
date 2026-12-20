@@ -2,7 +2,7 @@
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
-from cover import audio,backing,part_mask as masks,part_shift as shift,part_sources
+from cover import audio,backing,part_mask as masks,part_shift as shift,part_sources,pitch_choices
 
 SR=audio.SR
 HOP=SR//100
@@ -47,13 +47,16 @@ def _match(x,y):
     return y*np.float32(audio.gain(gain)),gain
 
 
-def transpose(x,semitones,*,device="cpu",mode="parts",report=None,model=None,progress=None,sources=None):
+def transpose(x,semitones,*,device="cpu",mode="parts",report=None,model=None,progress=None,sources=None,
+              engine=pitch_choices.DEFAULT):
+    if engine not in pitch_choices.CHOICES:
+        raise ValueError("请选择 A、E 或 C 伴奏移调版本")
     if mode!="parts" or not np.isfinite(semitones) or abs(semitones)>12:
         raise ValueError("无效的分声部移调参数")
     if not isinstance(x,np.ndarray) or x.ndim!=2 or x.shape[1]!=2 or not len(x) or not np.isfinite(x).all():
         raise ValueError("伴奏必须为有效立体声")
     info=report if report is not None else {}
-    info.update(mode=mode,semitones=float(semitones),fallbacks=[],analysis_passes=0)
+    info.update(mode=mode,semitones=float(semitones),fallbacks=[],analysis_passes=0,pitch_engine=engine)
     if not semitones or not np.any(x):
         info["engine"]="bypass"
         return x
@@ -91,14 +94,20 @@ def transpose(x,semitones,*,device="cpu",mode="parts",report=None,model=None,pro
         # Bass and music use independent analysis durations. Backing singers and
         # instruments stay together, preventing phase conflicts on ambiguous bins.
         low,low_db=_match(bass,shift.warp(bass,semitones,9216,1152)) if bass_on else (bass,0.)
-        band=shift.warp(residual,semitones,8192,1024)
+        details={}
+        band=pitch_choices.transpose(residual,semitones,engine,details)
+        if band.shape!=residual.shape or band.dtype!=np.float32 or not np.isfinite(band).all():
+            raise ValueError("乐器移调输出的时长、声道或数值异常")
         if formants:
             band=shift.keep_envelope(vocal,music,band,semitones)
         band,gain=_match(residual,band)
-        info.update(engine="Signalsmith Stretch + soxr VHQ",bass_gain_db=low_db,
-                    instrument_gain_db=gain,music_window=8192,bass_window=9216 if bass_on else None)
+        info.update(engine=details.get("engine",pitch_choices.LABELS[engine]),pitch_details=details,
+                    bass_gain_db=low_db,instrument_gain_db=gain,music_window=details.get("window"),
+                    bass_window=9216 if bass_on else None)
         y=protect+low+band
     except (OSError,ImportError,ValueError,RuntimeError) as exc:
+        if engine != pitch_choices.DEFAULT:
+            raise RuntimeError(f"{pitch_choices.LABELS[engine]} 移调失败，未替换版本。{exc}") from exc
         # Never feed a rendered track into another separation or pitch model.
         info["fallbacks"].append("分声部移调引擎不可用，改用原始余量轨移调。"+str(exc)[:96])
         remaining=data-protect

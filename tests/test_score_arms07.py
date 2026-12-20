@@ -1,10 +1,35 @@
 """Build small isolated receipts, with no real source song, GPU or model."""
 from hashlib import sha256
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from training import score_arms07 as batch, sources07 as source
+
+
+def test_frozen_rules_are_specific_to_their_edition(tmp_path, monkeypatch):
+    public, digest = batch.score._rule_file(tmp_path)
+    public.parent.mkdir()
+    original = (Path(__file__).resolve().parents[1] / "docs" / "scoring-07.md").read_bytes()
+    public.write_bytes(original)
+    monkeypatch.setattr(batch.score, "RULES", public)
+    monkeypatch.setattr(batch, "RULE_DIGEST", digest)
+    assert batch._engine()["rules"] == sha256(original).hexdigest()
+    public.write_bytes(original + b" ")
+    with pytest.raises(ValueError, match="评分规则与冻结版本不一致"):
+        batch._engine()
+
+    # Even an exact copy of the public rules cannot replace the original archive.
+    archive = tmp_path / "训练记录" / "架构07" / "评分标准.md"
+    archive.parent.mkdir(parents=True)
+    archive.write_bytes(original)
+    selected, digest = batch.score._rule_file(tmp_path)
+    assert selected == archive
+    monkeypatch.setattr(batch.score, "RULES", selected)
+    monkeypatch.setattr(batch, "RULE_DIGEST", digest)
+    with pytest.raises(ValueError, match="评分规则与冻结版本不一致"):
+        batch._engine()
 
 
 @pytest.fixture

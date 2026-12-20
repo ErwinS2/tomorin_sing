@@ -111,7 +111,7 @@ def shape(dry,guide,hz,steps,compress,room):
     return np.ascontiguousarray(x,dtype="f"),params,measured
 
 
-def native_inserts(x,p):
+def native_inserts(x,p,*,measurement=None):
     hiss = filt(x,(p["ds_hz"],14500))
     level = audio.rms10(hiss)
     amp = audio.rms10(x)
@@ -123,8 +123,9 @@ def native_inserts(x,p):
     if p["compress"]:
         envelope = db(np.sqrt(smooth(audio.rms10(y)**2,1.25).clip(1.e-12)))
         diff = envelope-p["threshold_comp"]
-        soft = np.where(diff>4,diff,(np.maximum(diff+4,0.)**2)/16.)
-        target = np.clip(soft*.5,0.,3.2)
+        knee = p.get("comp_knee", 8.)
+        soft = np.where(diff>knee/2,diff,(np.maximum(diff+knee/2,0.)**2)/(2*knee))
+        target = np.clip(soft*.5,0.,p.get("comp_limit_db",3.2))
         attack = np.exp(-10/p["attack_ms"])
         release = np.exp(-10/p["release_ms"])
         hold = 0.
@@ -132,7 +133,11 @@ def native_inserts(x,p):
             blend = attack if value>hold else release
             hold = value+(hold-value)*blend
             target[i] = hold
-        y = apply_frames(y,10**(-.85*target/20))
+        original = y
+        y = apply_frames(y,10**(-p.get("comp_mix",85.)*.01*target/20))
+        if measurement is not None:
+            from cover.studio_plugins import reduction_stats
+            measurement.update(reduction_stats(original,y))
     return y
 
 

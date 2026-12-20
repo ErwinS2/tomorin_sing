@@ -1,4 +1,4 @@
-"""tomorin_sing. Run either breath mode inside one studio worker."""
+"""tomorin_sing. Resolve the full-range, regular and legacy breath modes."""
 import json
 from unittest.mock import patch
 
@@ -6,6 +6,10 @@ from assets import ROOT, digest
 
 AIRFLOW = "stage14"
 ADAPTIVE = "stage15"
+HIGH = "stage20"
+RANGE = "stage21"
+MIXED = (HIGH, ADAPTIVE, RANGE)
+VOICES = (*MIXED, AIRFLOW)
 BUNDLE = (
     "训练记录/数据集10/voice.index",
     "训练记录/架构11/选轮.json",
@@ -18,9 +22,51 @@ BUNDLE = (
     "训练记录/架构15/mixer.pt",
 )
 
+def _high(checksum):
+    """Pin the approved listening candidate, never the most recent training file."""
+    root = ROOT / "训练记录/高音20"
+    weights = root / "模型/voice-15.pth"
+    selection = root / "评测/选轮.json"
+    receipt = root / "候选15.json"
+    config = root / "训练配置.json"
+    if not all(p.is_file() for p in (weights, selection, receipt, config, ROOT/"cover/high20.py",
+                                      ROOT/"training/higheval20.py")):
+        raise ValueError("缺少高音生成器的配套文件，请运行 python voicepack.py --download")
+    _, index, base = resolve(ADAPTIVE, checksum=checksum)
+    if checksum is False:
+        return weights, index, dict(experiment=20, voice=HIGH)
+    sha = digest if checksum is True else checksum
+    try:
+        selected = json.loads(selection.read_text("utf8"))
+        meta = json.loads(receipt.read_text("utf8"))
+        cfg = json.loads(config.read_text("utf8"))
+        # Match both the singer and the unchanged adaptive air path used in the A/B test.
+        if (selected["epoch"] != 15 or selected["ranking"][0]["epoch"] != 15
+                or sha(selection) != "f6496d6c3f5c34681d09bcc687dc7292c00f72aacb694ff8da0e9b40c56ab063"
+                or sha(receipt) != "edc7031463d1926ece6156bd16e4d39a43c12548dd05f97222bae6e585d2d1ca"
+                or meta["epoch"] != 15 or meta["steps"] != 1890 or meta["config_sha"] != sha(config)
+                or meta["index"] != base["index"] or meta["weights"] != sha(weights)
+                or any(sha(ROOT/path) != expected for path,expected in cfg["hashes"].items()
+                       if path.startswith("cover/"))):
+            raise ValueError("高音特化版的选轮、权重、索引或声源校验失败")
+    except (KeyError, IndexError, TypeError, AttributeError, json.JSONDecodeError) as exc:
+        raise ValueError("高音特化版的配置或选轮记录损坏") from exc
+    return weights, index, dict(experiment=20, voice=HIGH, epoch=meta["epoch"], steps=meta["steps"],
+            conditioning="pitch", weights=meta["weights"], index=meta["index"], selection=sha(selection),
+            air=base["air"], air_epoch=base["air_epoch"], mixer=base["mixer"], mixer_epoch=base["mixer_epoch"])
+
 
 def resolve(voice, checksum=True):
     """A cheap availability probe is optional. Always recheck before synthesis."""
+    if voice == RANGE:
+        from cover import range21_runtime
+        path=ROOT/"训练记录/全音域21/发布/启用.json"
+        if not path.is_file():
+            raise ValueError("尚未安装全音域增强版，请运行 python voicepack.py --download")
+        weights,index,spec=resolve(HIGH,checksum=checksum or True)
+        return weights,index,range21_runtime.bundle(ROOT,spec,checksum)
+    if voice == HIGH:
+        return _high(checksum)
     if voice not in (AIRFLOW, ADAPTIVE):
         raise ValueError("不支持的 v1 音色")
     files = [ROOT / p for p in BUNDLE[:6 if voice == AIRFLOW else 9]]
@@ -78,11 +124,19 @@ def synthesize(voice, x, pitch, cuts, plan, device, rate, guide, progress):
         refined, _ = infer11.refine_pitch(x, pitch)
         decoder = air14_train.load(device)
         air = dual.Air(decoder, guide, refined, device)
-        if voice == ADAPTIVE:
+        if voice in MIXED:
             source = blend15.Guide(guide, refined, decoder, device)
             mixer = blend15_train.load(device)
         torch.manual_seed(2026)
-        loaded = train11.bundle(weights, device)
+        if voice in (HIGH,RANGE):
+            from cover.voice import load_hubert, Retrieval
+            from training import higheval20
+            loaded = (load_hubert(device), higheval20.load(spec["epoch"], device), 40000, Retrieval(index))
+            if voice == RANGE:
+                from cover import range21_runtime
+                range21_runtime.attach(loaded[1],ROOT,spec,device)
+        else:
+            loaded = train11.bundle(weights, device)
         model = loaded[1]
         original, tract = model.decode_detail, model.phones.forward
         chunk = 0
@@ -101,7 +155,7 @@ def synthesize(voice, x, pitch, cuts, plan, device, rate, guide, progress):
                     raise ValueError("气流分支被重复调用")
                 raw, curves = tract(*args)
                 y = dual.fuse(raw, target, *air.span(max(0, start-4), n))
-                if voice == ADAPTIVE:
+                if voice in MIXED:
                     y, _ = blend15.rebalance(y, target, source.span(start, n), mixer)
                 used = True
                 return y, curves

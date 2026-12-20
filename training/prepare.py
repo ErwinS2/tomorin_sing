@@ -8,6 +8,8 @@ from scipy.ndimage import uniform_filter1d
 
 from assets import digest
 from cover import audio, voice
+from training import thermal
+from training.gpu_slot import gpu_task
 
 
 def spans(level, regions):
@@ -93,6 +95,7 @@ def validate_regions(regions):
         prev = b
 
 
+@gpu_task
 def prepare(plan_path: Path, dest: Path, device: str):
     plan = json.loads(plan_path.read_text("utf8"))
     if not isinstance(plan, list) or not plan:
@@ -117,6 +120,8 @@ def prepare(plan_path: Path, dest: Path, device: str):
     hubert = voice.load_hubert(device)
     report = []
     for number, (item, path, sha) in enumerate(sources, 1):
+        if str(device).startswith("cuda"):
+            thermal.pause_if_hot(block=True)
         print(f"[{number}/{len(sources)}] {path.name}", flush=True)
         stereo = audio.decode(path, 0, None)
         x, pitch, _, _ = voice.analyze(stereo, device, 0)

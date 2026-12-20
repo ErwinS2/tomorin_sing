@@ -2,17 +2,16 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>tomorin_sing · 本地翻唱工作室</title>
+<title>tomorin_sing v1.2 · 本地翻唱工作室</title>
 <link rel="icon" href="/lamp.svg"><link rel="stylesheet" href="/studio.css">
 <script src="/app.js" defer></script>
 <script src="/archive.js" defer></script>
 </head>
 <body>
 <header><div class="bar wrap">
-  <div class="brand"><img src="/lamp.svg" alt="">tomorin_sing</div>
+  <div class="brand"><img src="/lamp.svg" alt="">tomorin_sing <small>v1.2</small></div>
   <nav id="nav" aria-label="工作区">
    <button data-page="home" class="on" aria-current="page"><span data-icon="mixer"></span>翻唱工作室</button>
-   <a href="/listen/"><span data-icon="phones"></span>模型盲听</a>
    <button data-page="archive"><span data-icon="box"></span>音频归档</button>
    <button data-page="materials"><span data-icon="folder"></span>素材库</button>
    <button data-page="train"><span data-icon="layers"></span>模型训练</button>
@@ -47,18 +46,6 @@
     </div>
     <audio id="audio" preload="metadata"></audio>
   </section>
-  <section class="card duel">
-   <div class="line"><h2><span data-icon="phones"></span>模型盲听</h2><span class="tag" title="咬字与共鸣 / TogetsuDo 网络音色">网络音色对照</span><div class="space"></div>
-   <span class="small">+7 半音 · 整曲等响</span></div>
-   <div class="albums">
-     <a class="album" href="/listen/?song=0&amp;track=mix" aria-label="盲听浪漫血液">
-       <img src="/romance.svg" alt=""><span><strong>浪漫血液</strong><small>林俊杰</small></span><span data-icon="arrow"></span>
-     </a>
-     <a class="album" href="/listen/?song=1&amp;track=mix" aria-label="盲听黑色幽默">
-       <img src="/nocturne.svg" alt=""><span><strong>黑色幽默</strong><small>周杰伦</small></span><span data-icon="arrow"></span>
-     </a>
-   </div>
-  </section>
   <section class="card versions">
    <div class="line"><h2><span data-icon="list"></span>翻唱作品</h2><span class="badge" id="count">0</span><div class="space"></div><button class="quiet" id="refresh" title="刷新列表"><span data-icon="refresh"></span>刷新</button></div>
    <div class="toolbar"><div class="seg" id="kind"><button data-kind="related" class="on">当前歌曲</button><button data-kind="all">全部作品</button><button data-kind="history">历史版本</button></div>
@@ -71,16 +58,22 @@
     <div class="two"><button id="editGuide">导出导唱与伴奏</button><button id="openGuide">用 Melodyne 打开</button></div>
     <button class="wide" id="returnGuide">导入修好的人声并配对伴奏</button>
     <input id="revised" type="file" accept="audio/*,.wav,.flac" hidden>
-    <button class="wide" id="exportFl">导出 FL Studio 三轨</button>
+    <button class="wide" id="exportFl">导出 FL Studio 分轨</button>
    </details>
   </section>
  </div>
  <section class="card editor">
    <div class="line"><h2><span data-icon="sliders"></span>翻唱设置</h2><div class="space"></div><button class="quiet" id="reset"><span data-icon="reset"></span>重置</button></div>
    <div class="section">
-    <div class="pair"><span class="label">声音模型</span><span id="rateNote" class="small">索引率 52%</span></div>
-    <div class="voiceselect"><span class="avatar" data-icon="mic"></span><b id="voiceLabel"></b>
+    <div class="pair"><span class="label">声音模型</span>
       <button type="button" class="quiet" id="modelArchive" aria-expanded="false" aria-controls="voiceShelf" hidden>模型归档</button>
+      <span id="rateNote" class="small">索引率 52%</span>
+    </div>
+    <div id="voiceModes" role="group" aria-label="高松灯声音模型" hidden>
+      <button type="button" data-voice="stage21"><b>全音域增强版</b><small>中低音饱满，高音连贯</small></button>
+      <button type="button" data-voice="stage15"><b>常规版</b><small>适合常用音区</small></button>
+    </div>
+    <div class="voiceselect"><span class="avatar" data-icon="mic"></span><b id="voiceLabel"></b>
     </div>
     <div id="voiceShelf" hidden>
       <select id="voice" size="6" aria-label="当前及归档模型"></select>
@@ -99,38 +92,37 @@
       <option value="guide">已有导唱和伴奏</option>
     </select>
     <div id="sepSwitches" class="fx">
-      <label title="只转换主唱，原和声保留在伴奏中"><input id="lead" type="checkbox" checked disabled>保留原和声</label>
+      <label title="将和声从主唱中分出，便于单独转换或保留"><input id="lead" type="checkbox" checked disabled>分离主唱与和声</label>
       <label title="去除导唱中的混响，成品混响可单独调整"><input id="dereverb" type="checkbox" checked disabled>去原混响</label>
     </div>
     <div id="stemStatus" class="caption" aria-live="polite"></div>
     <div id="guideOptions" hidden><label class="label" for="backing">配套伴奏</label><select id="backing"></select></div>
    </div>
    <div class="section sound">
-    <div class="pair"><b>人声音高</b><span class="small" id="backKey"></span></div>
-    <div class="seg pitch" id="pitches"><button data-key="5">+5 半音</button><button data-key="0">原调</button><button data-key="auto">自动</button><button data-key="manual">手动</button></div>
-    <div id="pitchHint" role="status" hidden></div>
-    <div id="manualWrap" hidden></div>
-    <div class="two productionModes">
-     <label>伴奏移调
-      <select id="backingMode" aria-describedby="mixHint" title="伴奏移调和混音方式可独立选择。原调时跳过移调。">
-       <option value="parts" selected>分声部移调</option>
-       <option value="smart">鼓点保护</option>
-       <option value="classic">整体移调</option>
-      </select>
-     </label>
-     <label>混音方式
-      <select id="mixMode" aria-describedby="mixHint">
-       <option value="whole" selected>整曲混音</option>
-       <option value="fusion">人声融合</option>
-       <option value="auto">基础插件混音</option>
-       <option value="native">内置自适应</option>
-       <option value="classic">原流程</option>
-      </select>
-     </label>
+    <div class="pair"><label for="manual">人声直接生成（半音）</label><span id="backKey" class="small" aria-live="polite"></span></div>
+    <div class="shiftStep">
+     <button data-step="-1" aria-label="减少生成移调">−</button>
+     <input id="manual" type="number" min="-12" max="12" step="1" value="5" aria-describedby="pitchHint" required>
+     <button data-step="1" aria-label="增加生成移调">+</button>
     </div>
-    <div id="mixHint" class="small" hidden>优先使用本机插件调整人声与伴奏的音量和空间感。</div>
+    <div id="pitchHint" role="status" hidden></div>
+    <div class="productionModes">
+     <div class="pair"><label for="pitchEngine">伴奏移调</label><span id="mixTitle" class="small">分轨混音</span></div>
+     <select id="pitchEngine" aria-describedby="mixHint" disabled>
+      <option value="">正在读取移调算法…</option>
+     </select>
+     <span id="mixHint" class="small" aria-live="polite"></span>
+    </div>
+    <div id="harmonyBox">
+     <div class="fx">
+      <label><input id="aiHarmony" type="checkbox" aria-describedby="harmonyHint" disabled>AI 和声</label>
+      <span class="small" id="harmonyHint" aria-live="polite"></span>
+     </div>
+    </div>
     <div id="sliders"></div>
-    <div class="fx effects"><label title="变声前检查低频干扰、停顿和过轻的乐句，保留原始分轨"><input id="autoGuide" type="checkbox" checked> 优化导唱</label><label><input id="lift" type="checkbox"> 弱唱补偿</label><label><input id="compress" type="checkbox"> 轻压缩</label></div>
+    <div class="fx effects"><label title="变声前检查低频干扰、停顿和过轻的乐句，保留原始分轨"><input id="autoGuide" type="checkbox" checked> 优化导唱</label><label><input id="lift" type="checkbox"> 弱唱补偿</label><label title="快压收住突出的峰值，慢压平衡乐句音量"><input id="compress" type="checkbox"><span id="compressLabel">双级压缩</span></label></div>
+    <div class="fx" id="bodyRow" hidden><label title="仅处理全音域版主唱。保留基频，并在双级压缩后恢复部分长音起伏"><input id="bodyDynamics" type="checkbox" disabled> 本色力度</label><span class="small">保留基频，增强强弱对比</span></div>
+    <div class="small mixNote">新版混音已启用。动态 EQ 调整亮度和齿音，染色、延迟和混响自动跟随人声。</div>
    </div>
    <details id="advanced"><summary>处理范围与纯伴奏段</summary>
     <label class="small"><input type="checkbox" id="clip">仅处理指定片段</label>
@@ -146,10 +138,6 @@
 <section id="archive" hidden>
  <section class="card shelf">
    <div class="line archiveHeading"><h2><span data-icon="box"></span>音频归档</h2><span class="badge" id="archiveCount"></span>
-    <div class="archiveLinks">
-     <a class="oldLink" href="/listen07/">咬字与共鸣 / 发声细节<span data-icon="arrow"></span></a>
-     <a class="oldLink" href="/compare">历史四模型盲听<span data-icon="arrow"></span></a>
-    </div>
    </div>
    <div class="archive-tools">
     <label class="search"><span data-icon="search"></span><input type="search" id="archiveSearch" placeholder="搜索歌名、歌手、版本或分轨" aria-label="搜索归档音频"></label>

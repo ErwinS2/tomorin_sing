@@ -23,9 +23,10 @@ import webbrowser
 from datetime import datetime
 
 from assets import ROOT, local_voice, digest
-from sing import STUDIO_VOICES, V1_LABELS, VOICE_LABELS
+from cover import pitch_choices
+from sing import CURRENT_VOICES, STUDIO_VOICES, STUDIO_VERSION, V1_LABELS, VOICE_LABELS, body_profile_available
 from gui import (command, separation_issue, experiment_available, classic_pair, CLASSIC_LABEL, HISTORY_LABELS, saved_preset, FORMATS, PROGRESS,
-                 PYTHON, BACKING_MODES, MIX_MODES)
+                 PYTHON)
 from training.bilibili import parse_video, ImportFailure
 from training.rounds import parent_path
 from training.seven_listen import PAGES as LISTEN_PAGES, StudioPairs
@@ -47,7 +48,7 @@ STATIC.update({prefix+route:name for prefix in ('/listen', '/listen07', '/listen
 STATIC.update({"/"+name:name for name in ("shore.svg","friends.svg")})
 PARENTS = ('精训20',)
 # Keep historical training folders intact. Future custom runs remain selectable.
-ARCHIVED_RUNS = frozenset({"浏览器-20261217-223216-ec9dcb", "浏览器-20261218-004553-c7c212"})
+ARCHIVED_RUNS = frozenset()
 PREVIEWS = {"高音真人/精选","高音AI/入选","新声真人/精选","新声AI/入选","真人新候选/入选"}
 PREVIEW_DATASETS = {"高音增补","新声联合","纯净微调","独唱增补"}
 
@@ -199,7 +200,8 @@ def transfer(d):
     check(folder and (folder/"处理记录.json").is_file() and plain(folder/"处理记录.json",folder),"请先选择一个已有版本")
     if d.get("app")=="fl":
         from cover.fl_stems import export_mix
-        return dict(folder=str(export_mix(folder)))
+        dest = export_mix(folder)
+        return dict(folder=str(dest), tracks=len(read(dest / "分轨.json", {}).get("tracks", {})))
     check(d.get("app")=="melodyne" and isinstance(d.get("launch",False),bool))
     from cover.melodyne import melodyne_exe,export_pair
     guide,back=export_pair(folder,INPUT)
@@ -429,7 +431,7 @@ def catalog():
         files={}
         for f in audio_files(p.parent):
             tag=f.name[:2]
-            if tag in ('01','02','03','04','05','06','07','08','成品'):
+            if tag in ('01','02','03','04','05','06','07','08','成品') or f.name in ('09_AI和声.wav', '10_纯乐器.wav'):
                 files[tag]=media(f)
         if '成品' in files:
             if saved_preset(info) == "classic":
@@ -442,6 +444,8 @@ def catalog():
                                 archived=relative in archived,
                                 date=datetime.fromtimestamp(p.stat().st_mtime).strftime('%m/%d %H:%M')))
     models={k:{f:r for f,r in v.items() if f!='paths'} for k,v in variants().items()}
+    if any(k in models for k in CURRENT_VOICES):
+        models={k:models[k] for k in CURRENT_VOICES if k in models}
     separation = dict(seven=separation_issue("seven"), full=separation_issue("full"),
                       lead=separation_issue("seven", lead=True),
                       dereverb=separation_issue("seven", dereverb=True))
@@ -480,6 +484,11 @@ def number(d,key,low,high,integer=False):
     value=float(d[key])
     check(math.isfinite(value) and low<=value<=high and (not integer or value.is_integer()),'参数超出范围 '+key)
     return int(value) if integer else value
+
+
+def pitch_engines():
+    return [dict(key=key, letter=pitch_choices.LETTERS[key], label=pitch_choices.LABELS[key],
+                 note=pitch_choices.NOTES[key]) for key in pitch_choices.CHOICES]
 
 
 def build_job(d):
@@ -522,7 +531,10 @@ def build_job(d):
         return '筛选人声素材',base+['-m','training.rounds','--kind',kind,
             *(['--separate'] if d['separate'] else []),'--ids',*ids]
     check(action=='sing','未知任务')
-    check(all(isinstance(d.get(k,False),bool) for k in ('lead','dereverb','clip','lift','compress','auto_guide')))
+    check(all(isinstance(d.get(k,False),bool) for k in ('lead','dereverb','clip','lift','compress','auto_guide','ai_harmony','body_dynamics')))
+    ai_harmony = d.get('ai_harmony', False)
+    check(ai_harmony or 'harmony_gain_db' not in d, "开启 AI 和声后才能设置和声音量")
+    harmony_gain = number(d,'harmony_gain_db',-12,6) if 'harmony_gain_db' in d else 0.
     sources={mkid(p):p for p in song_files()}
     song=sources[d['song']]
     backing=sources[d['backing']] if d.get('backing') else None
@@ -542,16 +554,17 @@ def build_job(d):
     check(not option.get("fixed_rate") or rate==.52, "该音色的检索率固定为 52%")
     check(d.get("retrieval","base") == "base", "请使用当前音色的默认检索")
     check(isinstance(d.get("fullness",""),str), "请选择有效的声音方案")
-    for key, choices in (("backing_mode", BACKING_MODES), ("mix_mode", MIX_MODES)):
-        if key in d:
-            check(isinstance(d[key], str) and d[key] in choices, "请选择有效的伴奏移调和混音方式")
+    check('pitch_engine' not in d or isinstance(d['pitch_engine'], str), "请选择有效的伴奏移调算法")
     args=command(str(song),quality,str(d['pitch']),number(d,'gain',-12,12),rate,
                  d.get('lead') is True and not backing,clip,backing=str(backing) if backing else None,
                  room=number(d,'room',0,.3),sections=d.get('sections',''),voice=preset,
                  formant=number(d,'formant',-3,3),dereverb=d.get('dereverb',False),
-                 fullness=d.get('fullness'), backing_mode=d.get('backing_mode'),
-                 mix_mode=d.get('mix_mode'), compress=d.get('compress', False),
-                 lift=d.get('lift',False), auto_guide=d.get('auto_guide',False))
+                 fullness=d.get('fullness'), backing_mode=d.get('backing_mode', 'parts'),
+                 pitch_engine=d.get('pitch_engine'),
+                 mix_mode=d.get('mix_mode', 'ensemble'), compress=d.get('compress', False),
+                 ai_harmony=ai_harmony, harmony_gain_db=harmony_gain,
+                 lift=d.get('lift',False), auto_guide=d.get('auto_guide',False),
+                 body_dynamics=d.get('body_dynamics',False))
     problem = separation_issue(quality, d.get('lead',False), d.get('dereverb',False))
     check(not problem, problem)
     if 'paths' in option:
@@ -655,7 +668,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):
         pass
 
-    def begin(self,status,ctype,size,headers=None):
+    def begin(self,status,ctype,size,headers=None,*,policy=None):
         self.send_response(status)
         self.send_header('Content-Type',ctype)
         self.send_header('Content-Length',str(size))
@@ -663,7 +676,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options','nosniff')
         self.send_header('Cross-Origin-Resource-Policy','same-origin')
         self.send_header('Referrer-Policy','no-referrer')
-        self.send_header('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header('Content-Security-Policy',policy or "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
         for k,v in (headers or {}).items():
             self.send_header(k,v)
         self.end_headers()
@@ -797,9 +810,15 @@ class Handler(BaseHTTPRequestHandler):
         if path=='/api/about':
             return self.send({'app':'tomori-local-v1','gpu':s.gpu,'retrain5':True,'arch1':True,'arch2':True,
                               'fullSeparation':True,'pitchStudio':True,'harmonicStudio':True,'silkStudio':True,
-                              'stage06Studio':True,'productionModes':True,'fusionMix':True,'partsMode':True,
-                              'wholeMix':True,'stage06DefaultMix':'whole','studio08':True,'studio09':True,
-                              'studio11':True,'studio11extra':True,'studio15':True,'displayName':'tomorin_sing','namedPresets':True})
+                              'stage06Studio':True,'partsMode':True,'ensembleOnly':True,'studio08':True,'studio09':True,
+                              'studio11':True,'studio11extra':True,'studio15':True,'displayName':'tomorin_sing','namedPresets':True,
+                              'ensembleMix':True,'aiHarmony':True,'directPitch':True,
+                              'studio21':True,
+                              'range21Stable':True,
+                              'studio22':True,
+                              'version':STUDIO_VERSION, 'bodyDynamics':body_profile_available(ROOT),
+                              'highVoice':True,
+                              'pitchEngines':pitch_engines(),'pitchDefault':pitch_choices.DEFAULT})
         if path=='/api/duels':
             obj,s.duel_files=duels()
             return self.send(obj)
@@ -849,13 +868,17 @@ def main():
             try:
                 con=http.client.HTTPConnection(HOST,port,timeout=1)
                 con.request('GET','/api/about')
-                info=json.loads(con.getresponse().read(1024))
-                known=(info.get('app')=='tomori-local-v1' and info.get("fusionMix") is True
-                       and info.get("partsMode") is True and info.get("wholeMix") is True
-                       and info.get("stage06DefaultMix") == "whole" and info.get("studio09") is True
+                info=json.loads(con.getresponse().read(16384))
+                known=(info.get('app')=='tomori-local-v1' and info.get("ensembleOnly") is True
+                       and info.get("partsMode") is True and info.get("studio09") is True
                        and info.get("studio11") is True and info.get("studio11extra") is True
                        and info.get("studio15") is True and info.get("displayName") == "tomorin_sing"
-                       and info.get("namedPresets") is True)
+                       and info.get("namedPresets") is True and info.get("ensembleMix") is True
+                       and info.get("aiHarmony") is True
+                       and info.get("directPitch") is True
+                       and info.get("version")==STUDIO_VERSION and "bodyDynamics" in info
+                       and info.get("pitchEngines") == pitch_engines()
+                       and info.get("pitchDefault") == pitch_choices.DEFAULT)
                 con.close()
                 if known:
                     if not args.no_browser:webbrowser.open(f'http://{HOST}:{port}/')

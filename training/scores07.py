@@ -18,9 +18,19 @@ from scipy.signal import butter, sosfiltfilt
 from training import p0_metrics as p0
 
 SR = p0.SR
-RULES = Path(__file__).resolve().parents[1]/"训练记录"/"架构07"/"评分标准.md"
-if not RULES.is_file():
-    RULES = Path(__file__).resolve().parents[1] / "docs" / "scoring-07.md"
+
+
+def _rule_file(root):
+    # The public edition replaces historical model labels with descriptions.
+    # Pin each edition separately, including when an archive shadows the docs.
+    archive = root / "训练记录" / "架构07" / "评分标准.md"
+    if archive.is_file():
+        return archive, "b561fda7dfca128c3e29d542823df116dd011191c009a8d3a3380e96f46022ad"
+    return root / "docs" / "scoring-07.md", "af14c4a9034955cc7281d4344ab130061a4988799ac66a88d1deed2da96736a8"
+
+
+RULES, RULE_DIGEST = _rule_file(Path(__file__).resolve().parents[1])
+
 # Error name -> category, points available, exponential scale, non-inferiority limit.
 TERMS = {
     "not_hit_pct": ("melody", 18, 20., .30),

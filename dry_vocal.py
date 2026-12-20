@@ -4,15 +4,18 @@ import os
 from pathlib import Path
 
 
-VOICES = {"adaptive": "自适应气声", "airflow": "基础气声"}
+VOICES = {"adaptive": "自适应气声", "airflow": "基础气声", "regular": "常规版", "range": "全音域增强版"}
 
 
-def convert(mode, guide, shift):
+def convert(mode, guide, shift, *, body_dynamics=False):
     """Use the same inference code, noise seed and weak-syllable lift as the studio."""
     from cover import voice, v1_infer
     from cover.voice_body import lift_voice
 
-    preset = {"adaptive": v1_infer.ADAPTIVE, "airflow": v1_infer.AIRFLOW}[mode]
+    preset = {"adaptive": v1_infer.ADAPTIVE, "airflow": v1_infer.AIRFLOW,
+              "regular": v1_infer.ADAPTIVE, "range": v1_infer.RANGE}[mode]
+    if body_dynamics and mode != "range":
+        raise ValueError("本色力度仅适用于全音域增强版")
     v1_infer.resolve(preset, checksum=False)
     x, pitch, cuts, plan = voice.analyze(guide, "cpu", shift)
     if plan["rvc_semitones"] != shift or plan["vocal_post_semitones"] != 0:
@@ -23,7 +26,11 @@ def convert(mode, guide, shift):
         print(f"{VOICES[mode]} 干声分块 {done}/{total}", flush=True)
 
     dry = v1_infer.synthesize(preset, x, pitch, cuts, plan, "cpu", .52, guide, progress)
-    return lift_voice(dry, pitch, enabled=True)
+    dry = lift_voice(dry, pitch, enabled=True)
+    if body_dynamics:
+        from cover.voice_dynamics import enhance
+        dry, _ = enhance(dry, guide, pitch, shift)
+    return dry
 
 
 def _model_error(exc):
@@ -40,11 +47,14 @@ def main(argv=None):
     parser.add_argument("source", type=Path, help="清唱音频，如 WAV、FLAC 或 M4A")
     parser.add_argument("output", type=Path, help="新建 WAV 或 FLAC 文件，保留已有文件")
     parser.add_argument("--voice", choices=VOICES, default="adaptive",
-                        help="adaptive 自适应气声（默认），airflow 基础气声")
+                        help="range 全音域增强版，regular 常规版，adaptive 自适应气声（兼容默认），airflow 基础气声")
+    parser.add_argument("--body-dynamics", action="store_true", help="使用全音域增强版的本色力度控制")
     parser.add_argument("--shift", type=int, default=7, help="整数半音，默认 +7，原调填 0")
     parser.add_argument("--start", type=float, default=0., help="片段起点，单位为秒，默认从头开始")
     parser.add_argument("--duration", type=float, help="片段时长，至少 1 秒，默认处理至结尾")
     args = parser.parse_args(argv)
+    if args.body_dynamics and args.voice != "range":
+        parser.error("本色力度需要 --voice range")
     if args.output.suffix.lower() not in {".wav", ".flac"}:
         parser.error("输出文件须为 WAV 或 FLAC")
     if os.path.lexists(args.output):
@@ -67,7 +77,7 @@ def main(argv=None):
         print(f"{VOICES[args.voice]}  ·  CPU  ·  {args.shift:+d} 半音  ·  {len(guide)/SR:.3f} 秒",
               flush=True)
         try:
-            dry = convert(args.voice, guide, args.shift)
+            dry = convert(args.voice, guide, args.shift, body_dynamics=args.body_dynamics)
         except (ValueError, FileNotFoundError, KeyError) as exc:
             parser.error(_model_error(exc))
         save_new(args.output, dry)

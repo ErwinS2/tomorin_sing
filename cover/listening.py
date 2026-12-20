@@ -1,9 +1,9 @@
-"""Embeddable five-track audition panel. Tk owns all widget state."""
+"""Embeddable audition panel with optional harmony and instrument tracks."""
 from pathlib import Path
 import threading
 import tkinter as tk
 
-from audition import Engine, SR, TRACKS, clock
+from audition import BASE_TRACKS, Engine, SR, TRACKS, clock, harmony_skipped
 
 
 BG, FIELD = "#171D29", "#0F141F"
@@ -42,18 +42,22 @@ class Listening(tk.Frame):
         self.controls.bind("<B1-Motion>", self._slide)
         self.controls.bind("<Motion>", self._hover)
 
-        modes = tk.Frame(self, bg=BG, height=px(37))
-        modes.pack(fill="x")
-        modes.grid_propagate(False)
-        modes.rowconfigure(0, weight=1)
+        main = tk.Frame(self, bg=BG, height=px(37))
+        main.pack(fill="x")
+        self.extra = tk.Frame(self, bg=BG, height=px(37))
+        for row in (main, self.extra):
+            row.grid_propagate(False)
+            row.rowconfigure(0, weight=1)
         self.buttons = []
         for i, text in enumerate(TRACKS):
-            modes.columnconfigure(i, weight=1, uniform="tracks")
+            modes = main if i < BASE_TRACKS else self.extra
+            column = i if i < BASE_TRACKS else i - BASE_TRACKS
+            modes.columnconfigure(column, weight=1)
             button = tk.Button(modes, text=f"{i+1}  {text}", width=1, bd=0, padx=0, pady=0,
                                font=self.font, relief="flat", cursor="hand2", takefocus=False,
                                activebackground=MINT, activeforeground=FIELD,
                                command=lambda idx=i: self.switch(idx))
-            button.grid(row=0, column=i, sticky="nsew", padx=(px(5) if i else 0, 0))
+            button.grid(row=0, column=column, sticky="nsew", padx=(px(5) if column else 0, 0))
             self.buttons.append(button)
             self.bind(str(i+1), lambda _, idx=i: self.switch(idx))
         self.bind("<space>", self.toggle)
@@ -104,7 +108,7 @@ class Listening(tk.Frame):
         return "break"
 
     def switch(self, num):
-        if self.frames and 0 <= num < len(TRACKS):
+        if self.frames and num in self.engine.available:
             engine = self.engine
             self.track = engine.track = num
             if num not in engine.waveforms:
@@ -115,10 +119,22 @@ class Listening(tk.Frame):
         return "break"
 
     def _buttons(self):
+        available = self.engine.available if self.frames else ()
+        if any(i >= BASE_TRACKS for i in available):
+            self.extra.pack(fill="x", pady=(self.px(5), 0))
+        else:
+            self.extra.pack_forget()
         for i, button in enumerate(self.buttons):
             active = self.frames and i == self.track
+            if i >= BASE_TRACKS:
+                self.extra.columnconfigure(i - BASE_TRACKS, weight=int(i in available))
+                if i in available:
+                    left = self.px(5) if any(k in available for k in range(BASE_TRACKS, i)) else 0
+                    button.grid(padx=(left, 0))
+                else:
+                    button.grid_remove()
             button.configure(bg="#20423F" if active else BUTTON, fg=MINT if active else TEXT,
-                             state="normal" if self.frames else "disabled", disabledforeground=SOFT)
+                             state="normal" if i in available else "disabled", disabledforeground=SOFT)
 
     def jump(self, seconds):
         if self.frames:
@@ -274,8 +290,9 @@ class Listening(tk.Frame):
                 backing = info.get("backing_semitones", 0)
                 def key_label(tone):
                     return f"{tone:+d} 半音" if tone else "原调"
+                detail = "无独立和声" if harmony_skipped(info) else "44.1 kHz"
                 self.info.configure(text=f"人声 {key_label(voice)}     /     伴奏 {key_label(backing)}"
-                                    f"      ·      {info['final_lufs']:.1f} LUFS      ·      44.1 kHz")
+                                    f"      ·      {info['final_lufs']:.1f} LUFS      ·      {detail}")
             self._buttons()
             self._wave()
             self._controls()

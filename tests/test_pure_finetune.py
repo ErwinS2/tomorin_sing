@@ -98,18 +98,30 @@ def test_feature_reuse_is_conditional():
     assert (encoder.calls,lookup.calls)==(4,5)
 
 
-def test_thermal_pause(monkeypatch):
+@pytest.mark.parametrize("block,interval", [(True, 1), (False, 3)])
+def test_cool_mode_pause(monkeypatch, block, interval):
     from training import thermal
-    readings=iter([86.,81.,79.])
+    readings=iter([78.9, 79., 75.1, 75.])
     waits=[]
     monkeypatch.setattr(thermal,"temperature",lambda:next(readings))
     monkeypatch.setattr(thermal.time,"sleep",waits.append)
+    monkeypatch.setenv("RVC_COOL_RUN","1")
     monkeypatch.setenv("RVC_THERMAL_GUARD","0")
-    pause_if_hot()
+    pause_if_hot(block=block)
     assert not waits
     monkeypatch.setenv("RVC_THERMAL_GUARD","1")
-    pause_if_hot()
-    assert waits==[3,3]
-    readings=iter([83.,79.])
-    pause_if_hot(block=True)
-    assert waits==[3,3,1]
+    pause_if_hot(block=block)
+    assert not waits
+    pause_if_hot(block=block)
+    assert waits == [interval, interval]
+
+
+def test_thermal_timeout(monkeypatch):
+    from training import thermal
+    monkeypatch.setenv("RVC_COOL_RUN","1")
+    monkeypatch.setenv("RVC_THERMAL_GUARD","1")
+    monkeypatch.setattr(thermal, "temperature", lambda: 88.)
+    clock = iter([0., 120.])
+    monkeypatch.setattr(thermal.time, "monotonic", lambda: next(clock))
+    with pytest.raises(thermal.ThermalAbort, match="显卡持续高温"):
+        pause_if_hot(block=True)

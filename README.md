@@ -1,29 +1,22 @@
 # tomorin_sing
 
-**本地歌声转换与翻唱工作室 · RVC v2 · Windows x64**
+**v1.2 · 本地歌声转换与翻唱工作室 · RVC v2 · Windows x64**
 
-导入一首歌，提取主唱，转换成目标音色，再把人声和伴奏混成完整作品。已有导唱和伴奏时，可以直接跳过分离。首次使用建议保留默认设置，先试听一段带换气和高音的副歌。
+导入歌曲，分离主唱与和声，转换音色，再与伴奏混成完整作品。已有对齐的导唱和伴奏时，可以跳过分离。工作室默认使用**全音域增强版**，开启**本色力度**。建议先试听一段从轻声进入强唱的副歌，听元音中间的厚度、字头和换气。
 
-[下载歌声模型与检索索引](https://github.com/ErwinS2/tomorin_sing/releases/download/v1.0.2/tomorin_sing-v1.0.2-weights.zip) · [发布记录](https://github.com/ErwinS2/tomorin_sing/releases) · [分离环境排查](完整分离安装.md) · [评测与局限](CHANGELOG.md)
-
-| 想做什么 | 从哪里开始 |
-| --- | --- |
-| 把一首歌做成翻唱 | 运行 `setup.bat`，再双击 `tomorin_sing.bat` |
-| 只有清唱，想先听干声 | 见下文「只转换清唱」，可用 CPU，跳过分离和混音 |
-| 已有对齐的导唱和伴奏 | 在工作室选择独立导唱，或使用 `sing.py --backing` |
-| 想了解原理 | [信号路径](#信号路径) · [检索率](#检索率) · [人声架构](#人声架构) · [伴奏与混音](#伴奏与混音) |
-| 想对比两种气声处理 | 用同一段清唱生成两份干声，匹配响度后比较吸气、轻高音和字头 |
+[下载 v1.2 权重与检索索引](https://github.com/ErwinS2/tomorin_sing/releases/download/v1.2.0/tomorin_sing-v1.2.0-weights.zip) · [版本记录](CHANGELOG.md) · [完整分离安装](完整分离安装.md) · [本色力度实测](#训练与评测)
 
 ## 该选哪种模式
 
-| 设置 | 作用 | 什么时候用 |
+| 目标 | 工作室 | 命令行 |
 | --- | --- | --- |
-| **自适应气声**（默认） | 随发音变化调节气息与有音高声音的比例 | 先用它听完整段落，特别是轻声、高音和气声转实声的部分 |
-| **基础气声** | 使用同一套歌声生成器与气流解码器，跳过最后的比例调整 | 如果轻高音听起来偏薄或气息过多，切到这里做同位置对照 |
-| **分声部移调**（默认） | 保留鼓点，分别处理低音和其余伴奏 | 需要为歌曲升降调时使用。原调自动跳过 |
-| **整曲混音**（默认） | 根据乐句调整人声远近、伴奏避让与混响 | 做完整翻唱时使用。只想判断咬字和音色时，先听干声 |
+| 高音稳定，保留中低音厚度和强弱变化 | 全音域增强版，开启本色力度 | `--voice range --body-dynamics` |
+| 单独听本色力度的影响 | 全音域增强版，关闭本色力度 | `--voice range` |
+| 沿用早期自适应气声 | 常规版 | `--voice regular`，兼容 `--voice adaptive` |
 
-前两项是同一个音色的两种生成方式。后两项分别控制伴奏和成品混音，互相独立。
+本色力度只作用于全音域增强版的主唱。开启双级压缩后，混音还会对持续元音做并行压缩和动态恢复。比较这两种处理时，保持音高、伴奏、混响和压缩设置一致。
+
+[只转换清唱](#只转换清唱) · [整曲命令](#命令行配方) · [信号路径](#信号路径) · [检索率](#检索率) · [人声架构](#人声架构) · [伴奏与混音](#伴奏与混音)
 
 ## 快速开始
 
@@ -38,11 +31,11 @@ Set-Location tomorin_sing
 .\tomorin_sing.bat
 ```
 
-安装脚本在项目内创建 `.venv`，安装 PyTorch 2.9.1 的 CUDA 12.8 构建及 Python 依赖，下载并校验 HuBERT、RMVPE、两种气声模式的配套权重、分离模型和可选的 HDemucs 权重。首次安装需要联网。整套分离模型约 2.94 GiB，另需预留 Python、PyTorch、临时分轨和导出音频的空间。渲染本地文件时可以离线运行。没有可用 CUDA 设备时可选择 CPU，整曲分离会较慢。
+安装脚本在项目内创建 `.venv`，安装 PyTorch 2.9.1 的 CUDA 12.8 构建及 Python 依赖，下载并校验 HuBERT、RMVPE、v1.2 音色包、分离模型和可选的 HDemucs 权重。首次安装需要联网。整套分离模型约 2.94 GiB，另需预留 Python、PyTorch、临时分轨和导出音频的空间。渲染本地文件时可以离线运行。没有可用 CUDA 设备时可选择 CPU，整曲分离会较慢。
 
 1. 导入歌曲，定位到一段包含换气、弱字头或高音的副歌，点击「试听 20 秒」。
 2. 新任务默认升 5 个半音。先听去混响导唱和 AI 干声，再决定是否调整调性、混响与人声音量。
-3. 需要对照时，在「模型归档」中选择「基础气声」。保持其余参数不变，试听同一段。点「重置」可恢复默认设置。
+3. 想听旧版音色时选择「常规版」。有独立分轨时可直接导入导唱和伴奏。
 4. 导出整曲后，在 `输出` 下查看 24 位 WAV、分轨和 `处理记录.json`。记录包含实际音高、插件、回退原因及模型校验值。
 
 网页工作室只监听本机回环地址。需要原生窗口时可运行 `桌面版.bat`。关闭浏览器标签页后，服务可能仍在运行，可用工作室的电源按钮退出。
@@ -58,47 +51,49 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m pip install -r requirements.txt
 & $py assets.py --only voice
 & $py voicepack.py --download
-& $py dry_vocal.py ".\导唱.wav" ".\干声-自适应气声.wav" --voice adaptive --shift 7
-& $py dry_vocal.py ".\导唱.wav" ".\干声-基础气声.wav" --voice airflow --shift 7
+& $py dry_vocal.py ".\导唱.wav" ".\干声-本色力度.wav" --voice range --body-dynamics --shift 7
+& $py dry_vocal.py ".\导唱.wav" ".\干声-全音域.wav" --voice range --shift 7
 ```
 
-请换成自己的音频路径。两条命令都使用 CPU，输出文件需为新路径。原调填 `--shift 0`，指定片段可加 `--start 30 --duration 15`。两条转换命令只处理独唱音频，直接传入完整歌曲会让伴奏进入分析。
+换成自己的独唱文件，使用新的输出路径。两条命令都使用 CPU。原调填 `--shift 0`，截取片段可加 `--start 30 --duration 15`。为兼容早期脚本，`dry_vocal.py` 省略 `--voice` 时仍使用 `adaptive`。带伴奏的歌曲请用 `sing.py`。
 
 ### 权重与索引
 
-[Release v1.0.2](https://github.com/ErwinS2/tomorin_sing/releases/tag/v1.0.2) 提供一个约 130 MiB 的 ZIP。GitHub 的 Source code 压缩包仅含仓库源码。自动安装会单独下载权重包，也可下载后手动恢复。已经安装前一版的用户可以继续使用原来的权重和检索索引。
+[Release v1.2](https://github.com/ErwinS2/tomorin_sing/releases/tag/v1.2.0) 的独立权重包约 183.5 MiB。GitHub 的 Source code 压缩包只含源码。首次安装由 `setup.bat` 下载。旧版用户更新代码和依赖后，请运行 `.\.venv\Scripts\python.exe voicepack.py --download` 补齐文件。
 
-| 推理文件 | 大小 | 作用 |
+| 压缩包内容 | 大小 | 用途 |
 | --- | ---: | --- |
-| `weights/singer.pth` | 53.14 MiB | 两种模式共用的歌声生成器，选用第 15 轮 |
-| `weights/airflow.pt` | 328 KiB | 模拟呼吸声的独立气流解码器 |
-| `weights/balance.pt` | 134 KiB | 自适应气声模式使用的比例调节网络 |
-| `weights/voice.index` | 76.35 MiB | 26,062 个 768 维真人录音特征向量，供 FAISS 检索 |
-| 5 份 JSON | 约 3 KiB | 选轮、依赖与校验记录，已去除逐段评测和录音来源清单 |
+| `weights/singer.pth` | 53.14 MiB | 常规版歌声生成器，第 15 轮 |
+| `weights/high-register.pth` | 53.19 MiB | 高音特化生成器，第 15 轮，也是全音域增强版的主干 |
+| `weights/full-range.pt` | 345 KiB | 全音域适配器，在高音主干上改善中低音和发音细节 |
+| `weights/airflow.pt` | 328 KiB | 独立气流解码器 |
+| `weights/balance.pt` | 134 KiB | 调节气息与周期声比例 |
+| `weights/voice.index` | 76.35 MiB | FAISS 索引，26,062 帧、每帧 768 维真人录音特征 |
+| `metadata/*.json` | 10 份 | 模型配置、选轮、依赖和校验记录，含本色力度校准参数 `voice-dynamics.json` |
 
-ZIP 的 SHA-256 为 `f03128c6e97bf9444a1dd7d00b2ced89825271c21986eea7bf3baf06c67a692a`。
+权重包 SHA-256 为 `721023e458c45c1196d3180120c349dcb33967242579148f39c45cc512066ca3`。离线恢复时，先将下载好的 ZIP 放到仓库根目录，然后执行以下命令。
 
 ```powershell
 $py = ".\.venv\Scripts\python.exe"
-& $py voicepack.py --restore ".\tomorin_sing-v1.0.2-weights.zip"
+& $py voicepack.py --restore ".\tomorin_sing-v1.2.0-weights.zip"
 & $py voicepack.py --check
 & $py assets.py --only voice --check
 ```
 
-恢复程序只接受预定清单和对应哈希，遇到冲突文件会停止。原始 v1 本机备份也可通过校验。完整安装后可用 `python assets.py --check` 额外检查分离模型。不要随意转换受校验源码的换行符。
+恢复程序核对清单和哈希，遇到冲突文件会停止。完整安装后可用 `& $py assets.py --check` 额外检查分离模型。受校验源码的换行符也会影响哈希。
 
-这组权重包含定制的发声与声道模块，需要配套代码加载。单独加载 `singer.pth` 会缺少气流解码和比例调节。请让安装程序将压缩包内的文件映射到配套目录，避免手动改名。FAISS 索引是逐帧声学特征，可能保留原录音的部分信息。发布包不含素材库、歌曲、训练切片、试听成品、优化器状态或商业插件。
+请用配套代码加载整包。单独的 `.pth` 缺少气流、比例调节和音域适配等组件。FAISS 索引可能保留原录音的部分信息。发布包不含素材库、歌曲、训练切片、优化器状态或商业插件。
 
 ## 信号路径
 
 ```mermaid
 flowchart TD
     song["完整歌曲"] --> separate["七模型人声分离"]
-    separate --> lead["提取主唱"]
-    lead --> dry["去混响"]
-    song --> backing["原曲减去带混响的主唱"]
-    lead --> backing
-    dry --> guide["导唱"]
+    separate --> lead["提取主唱并去混响"]
+    separate --> harmony["可选 AI 和声转换"]
+    song --> backing["按和声策略还原伴奏"]
+    separate --> backing
+    lead --> guide["导唱"]
     stems["已有独立分轨"] --> guide
     stems --> transpose
     guide --> content["HuBERT 内容编码"]
@@ -106,30 +101,25 @@ flowchart TD
     guide --> detail["能量、周期性与发音细节"]
     content --> retrieve["真人特征检索与字头保护"]
     pitch --> retrieve
-    retrieve --> singer["歌声生成器"]
+    retrieve --> singer["常规生成器或高音生成器与全音域适配器"]
     pitch --> singer
     detail --> singer
-    singer --> air["独立气流解码"]
-    detail --> air
-    air -->|自适应气声| balance["调节气息与谐波比例"]
-    air -->|基础气声| output["抗混叠处理与弱字支持"]
-    balance --> output
-    output --> vocal["干声"]
-    backing --> transpose["分声部移调"]
+    singer --> air["独立气流解码与气实比例调节"]
+    air --> vocal["主唱干声，可选本色力度"]
+    backing --> transpose["原调或分声部移调"]
     vocal --> mix["整曲混音"]
+    harmony --> mix
     transpose --> mix
     mix --> master["44.1 kHz 成品与分轨"]
 ```
 
-**歌声生成器、气流解码器和比例调节网络在同一次解码中工作。** 歌声生成器负责基音、谐波、声道和发音细节。气流解码器在谐波以外重建呼吸声。自适应气声模式在解码器末端调节比例，无需将合成结果反复送回内容编码器。
-
-完整分离先用 Ugamii 提取整个人声，再由 anvuew 提取主唱，最后用 Sucial V2 生成去混响导唱。伴奏从原曲扣掉去混响前的主唱，尽量保留和声。工作室也支持仅七模型融合，并单独切换主唱提取与去混响。有对齐分轨时可跳过整段分离流程。
+完整分离先用 Ugamii 提取整个人声，再由 anvuew 提取主唱，最后用 Sucial V2 生成去混响导唱。保留原和声时，从原曲扣除去混响前的主唱。开启 AI 和声后，先检测能独立转换的和声，转换成功时改从原曲扣除整个人声，避免原和声叠加。
 
 | 处理阶段 | 时间与频率尺度 | 代码 |
 | --- | --- | --- |
 | 内容、基频与分块 | 导唱重采样到 16 kHz。HuBERT 输出 768 维内容特征，约每 20 ms 一帧。RMVPE 每 10 ms 估计基频 | [voice.py](cover/voice.py) |
 | 发音与声道 | 10 ms 发声状态，5 ms 局部声学细节。生成器内部采样率为 40 kHz | [歌声生成器](cover/stage11.py) · [发音细节](cover/articulated.py) |
-| 气流与融合 | 40 ms 分析窗，10 ms 步长。两种气声模式共用解码器 | [推理流程](cover/v1_infer.py) · [气流解码](cover/air14.py) · [比例调节](cover/blend15.py) |
+| 气流与融合 | 40 ms 分析窗，10 ms 步长。气流解码和气实比例调节无需重复编码导唱 | [推理流程](cover/v1_infer.py) · [气流解码](cover/air14.py) · [比例调节](cover/blend15.py) |
 | 输出与混音 | 人声转换至 44.1 kHz，与立体声伴奏对齐，按整曲控制响度与空间 | [sing.py](sing.py) · [whole.py](cover/whole.py) |
 
 ## 检索率
@@ -152,6 +142,14 @@ flowchart TD
 实现见 [8 邻居检索](cover/voice.py)、[字头衰减与恢复](cover/articulation.py) 和 [歌声推理](cover/infer11.py)。
 
 ## 人声架构
+
+### 全音域增强版与本色力度
+
+全音域增强版在高音生成器上加了一组音域适配器。适配器根据基频和邻近音符控制修正量，在极高音附近逐渐撤去修正，保留高音主干的输出。常规版沿用原有歌声生成器。两者共用气流解码器、比例调节网络和真人检索库。
+
+本色力度在压缩前跟踪元音的强弱走向，按原有基频占比、音高稳定性和弱音位置调整长音电平。需要补偿时，复用合成声中相位一致的基频分量。二、三次谐波随整体电平变化，不单独提升。校准参数来自强弱唱对照，启用时无需再训练歌声生成器。
+
+[音域适配](cover/range21_bank.py) · [本色力度与压缩后恢复](cover/voice_dynamics.py) · [和声](cover/harmony.py)
 
 ### 歌声生成器如何保留元音厚度和弱字头
 
@@ -199,47 +197,65 @@ flowchart TD
 
 ### 分声部移调
 
-原调直接旁路。需要移调时，对现有伴奏做一次 HDemucs 声部估计，用软掩膜从原始立体声中划分打击乐、低音、伴唱和其余音乐。打击乐尽量留在原调。低音和音乐采用不同的分析窗，伴唱与乐器一起移调以减少相位冲突，再按伴唱成分修正频谱包络。这里的「一次」只指伴奏环节，前端人声分离单独计算。
+原调直接旁路。需要移调时，用 HDemucs 估计一次伴奏声部，从原始立体声中划分打击乐、低音、伴唱和其余音乐。打击乐尽量留在原调，低音和其余乐器分别处理。缺少 HDemucs 时回退到立体声瞬态保护，并在处理记录里注明。
 
-默认选择绝对值较小的等价音程。例如人声升 7 个半音时，伴奏可降 5 个半音，两者调性相同，乐器所处的八度不同。要对照升调本身的音质，请加 `--literal-backing`。缺少 HDemucs 时会回退到立体声瞬态保护，并在处理记录里注明。
+默认取绝对值较小的等价音程。例如主唱升 7 个半音时，伴奏可降 5 个半音。手动升降 12 个半音时伴奏保持原调，手动升 12 个半音时 AI 和声也保持原调。若要让伴奏随指定半音数移调，使用 `--literal-backing`。
 
-[声部分配与移调](cover/parts.py) · [鼓轨模型与校验](cover/backing.py)
+| 乐器移调 | `--pitch-engine` | 依赖 |
+| --- | --- | --- |
+| 默认 | `base` | Signalsmith Stretch 与 soxr 高精度重采样 |
+| élastique e3 | `e3` | 需本机已授权的 FL Studio 24.2.2 及匹配的 `Sampler.flp` 模板。非默认安装位置可设置环境变量 `FL_STUDIO_ROOT` 指向安装目录 |
+| R3 保留包络 | `r3f` | 需匹配校验值的 Rubber Band 4.0.0 动态库，放在 `models/backing/rubberband-4.0.0/rubberband.dll` |
+
+[声部分配与移调](cover/parts.py) · [移调选择](cover/pitch_choices.py) · [R3 版本与校验](cover/pitch_r3.py)
 
 ### 整曲混音
 
-混音时复用人声直达声、混响返回和伴奏分轨。每首歌使用同一套处理逻辑，实际增益和空间曲线由各自的音频决定。歌曲名不参与选择参数。
+同一套处理逻辑按每首歌的音频调整参数。人声先做动态均衡、齿音控制与轻度染色。混音按乐句调整主唱和伴奏的平衡，在伴奏中央声道按需减轻遮蔽，并根据发声活动控制延迟和混响返回。
 
-- 用约 8 秒的上下文估计乐句平衡，控制曲线每秒更新 100 次，主唱的这一层补偿限制在 −1.5 至 +1.2 dB。
-- 在伴奏中央声道的 310–840 Hz 和 1,550–3,650 Hz 范围内按需调整遮蔽，尽量保留左右声场和鼓点。
-- 根据最近的发声活动调节混响返回，让句尾自然延伸，给下一个字头留出空间。
-- 使用 `--dual-compress` 可在常规慢压前加一级快压。快压处理突出的瞬态，气流和谐波由人声模型在合成阶段处理。持续的窄带杂音不能指望靠压缩解决。
+- `--compress` 启用双级压缩。快压控制突出的瞬态，慢压稳定乐句。兼容旧参数 `--dual-compress`。
+- 同时启用本色力度和压缩时，增加 4∶1 并行压缩，混入比例最高 21%。导唱的慢速包络用于定位持续强音，按压缩前后实测的相对衰减最多恢复 1.35 dB。字头和换气处减少介入。
+- 支持 FabFilter Pro-Q 4、Pro-DS、Pro-C 2、Saturn 2，以及 ValhallaDelay、ValhallaVintageVerb、ValhallaPlate。商业插件需自行安装和授权。插件不可用时使用内置处理，最终混音可能有差异，请查看处理记录。
 
-插件路径支持 FabFilter Pro-DS、Pro-C 2、Pro-Q 4、Saturn 2，以及 ValhallaPlate 和 ValhallaVintageVerb。商业插件需自行安装和授权。宿主会检查静音、异常增益和输出有效性，插件不可用时回退内置处理。不同机器的最终混音可能不同。
-
-[整曲混音](cover/whole.py) · [瞬态与双级压缩](cover/transient11.py) · [本机人声插件](cover/studio_plugins.py) · [融合插件](cover/fusion_vst.py)
+[整曲混音](cover/whole.py) · [人声处理](cover/vocal_mix.py) · [并行压缩](cover/power23_mix.py) · [插件宿主](cover/studio_plugins.py)
 
 ### 命令行配方
 
 ```powershell
 $py = ".\.venv\Scripts\python.exe"
 
-# 整曲，人声和伴奏都升 7 个半音，启用双级压缩
-& $py sing.py ".\歌曲.wav" --voice adaptive --pitch 7 --literal-backing --auto-guide --lift --dual-compress --room 0.08
+# 全音域增强版与本色力度，主唱升八度，伴奏与可独立转换的 AI 和声保持原调
+& $py sing.py ".\歌曲.wav" --voice range --body-dynamics --compress --pitch 12 --quality full --auto-guide --lift --ai-harmony --room 0.08
 
-# 使用现有分轨，跳过歌曲分离，选取第 30 秒起的 15 秒
-& $py sing.py ".\导唱.wav" --backing ".\伴奏.wav" --voice adaptive --pitch 7 --start 30 --duration 15 --lift
+# 使用对齐分轨，跳过歌曲分离，从第 30 秒起转换 15 秒
+& $py sing.py ".\导唱.wav" --backing ".\伴奏.wav" --voice range --body-dynamics --compress --pitch 7 --start 30 --duration 15 --lift
 
-# 切换到基础气声，只做七模型分离，保留原调
-& $py sing.py ".\歌曲.wav" --quality seven --voice airflow --pitch 0 --lift
+# 常规版，七模型分离，保留原调
+& $py sing.py ".\歌曲.wav" --quality seven --voice regular --pitch 0 --lift
 ```
 
-`--voice adaptive` 使用自适应气声，`--voice airflow` 使用基础气声。两者默认使用 `--backing-mode parts` 和 `--mix-mode whole`。命令行默认自动判断音高，网页工作室的新任务默认升 5 个半音。严谨对照时请显式指定音高、补偿、混响与压缩选项。双轨输入需对齐起点，所选片段长度差不能超过 100 ms。
+整曲命令默认优先选择已安装的新版音色，自动判断音高。本色力度与压缩需显式开启。双轨输入需对齐起点，所选片段长度差不能超过 100 ms。
 
 ## 训练与评测
 
+### v1.2 本色力度
+
+与关闭本色力度的全音域增强版相比，两首歌均使用主唱直接升 12 个半音、原调伴奏和 52% 检索。先按整曲等响折算主唱，再在相同强弱元音窗口测量。H1 是基频分量，强弱差是强唱相对弱唱的总电平差。下表给出开启后的变化量，单位为 dB。
+
+| 歌曲 | 干声强唱 H1 | 干声弱唱 H1 | 干声强弱差 | 压缩后强唱 H1 | 压缩后强弱差 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 黑色幽默 | +0.825 | +0.421 | +0.657 | +0.740 | +0.618 |
+| 最长的电影 | +0.608 | +0.253 | +0.729 | +0.609 | +0.651 |
+
+压缩后只测主唱直达声，排除伴奏、延迟和混响。两首都用于调参和复测，结果不能代表独立盲测或其他歌曲的表现。个别强音仍会变弱。
+
+校准使用 5 个真人稳定元音窗口、1 对同音高强弱唱和 4 组真人与合成同元音对照。另从 Wilkins、Seetharaman、Wahl、Pardo（2018）的 [VocalSet 1.2](https://zenodo.org/records/1442513)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）提取 290 条女声练习录音的相对变化，复核后使用 20 对，按歌手等权汇总。外部声线未写入检索库。
+
+### 常规版与早期气声对照
+
 | 阶段 | 数据与训练方法 | 发布的检查点 |
 | --- | --- | --- |
-| 歌声生成器 | 混合训练集 共 253 段，含真人 174 段、AI 53 段、其他合成 26 段。检索库只收录真人特征。生成器与判别器从官方通用底模开始训练 | 第 15 轮，1,275 步 |
+| 歌声生成器 | 混合训练集共 253 段，含真人 174 段、AI 53 段、其他合成 26 段。检索库只收录真人特征。生成器与判别器从官方通用底模开始训练 | 第 15 轮，1,275 步 |
 | 气流解码器 | 训练、验证、留出分别使用 157、22、4 段 | 第 36 轮 |
 | 比例调节网络 | 使用 185 段、569.74 秒真人录音作为监督目标，22 段验证，4 段独立测试。共训练 42 轮 | 按验证损失选第 38 轮 |
 
@@ -265,7 +281,7 @@ $py = ".\.venv\Scripts\python.exe"
 & ".\.venv\Scripts\python.exe" -m pytest -q tests/test_voicepack.py tests/test_air14.py tests/test_air14_metrics.py tests/test_blend15.py tests/test_blend15_metrics.py tests/test_webstudio.py tests/test_studio.py tests/test_arch_addons.py tests/test_candidate11.py tests/test_full_separation.py
 ```
 
-发布内容支持复用已训练的音色。完整重训需要自行准备有授权的数据，重建切片、标注、训练特征与数据清单。历史实验的选轮和盲听页不会随空仓库自动生成。使用其他可信 RVC v2 F0 音色时，可在命令行通过 `--model` 和 `--index` 指定配套文件。
+发布内容支持复用已训练的音色。完整重训需要自行准备有授权的数据，重建切片、标注、训练特征与数据清单。使用其他可信 RVC v2 F0 音色时，可在命令行通过 `--model` 和 `--index` 指定配套文件。
 
 ## 使用边界与致谢
 
