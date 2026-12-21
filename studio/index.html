@@ -2,14 +2,14 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>tomorin_sing v1.2 · 本地翻唱工作室</title>
+<title>tomorin_sing v2.0 · 本地翻唱工作室</title>
 <link rel="icon" href="/lamp.svg"><link rel="stylesheet" href="/studio.css">
 <script src="/app.js" defer></script>
 <script src="/archive.js" defer></script>
 </head>
 <body>
 <header><div class="bar wrap">
-  <div class="brand"><img src="/lamp.svg" alt="">tomorin_sing <small>v1.2</small></div>
+  <div class="brand"><img src="/lamp.svg" alt="">tomorin_sing <small>v2.0</small></div>
   <nav id="nav" aria-label="工作区">
    <button data-page="home" class="on" aria-current="page"><span data-icon="mixer"></span>翻唱工作室</button>
    <button data-page="archive"><span data-icon="box"></span>音频归档</button>
@@ -70,14 +70,21 @@
       <span id="rateNote" class="small">索引率 52%</span>
     </div>
     <div id="voiceModes" role="group" aria-label="高松灯声音模型" hidden>
-      <button type="button" data-voice="stage21"><b>全音域增强版</b><small>中低音饱满，高音连贯</small></button>
-      <button type="button" data-voice="stage15"><b>常规版</b><small>适合常用音区</small></button>
+      <button type="button" data-voice="ddsp"><b>高音增强版</b><small>DDSP · 2.0</small></button>
+      <button type="button" data-voice="stage21"><b>全音域增强版</b><small>RVC · 1.2</small></button>
+      <button type="button" data-voice="stage15"><b>常规版</b><small>RVC · 经典</small></button>
     </div>
     <div class="voiceselect"><span class="avatar" data-icon="mic"></span><b id="voiceLabel"></b>
     </div>
     <div id="voiceShelf" hidden>
       <select id="voice" size="6" aria-label="当前及归档模型"></select>
       <div class="small">仅显示本机已安装且可用的音色。</div>
+    </div>
+    <div id="ddspRow" class="fx" role="group" aria-label="高音增强版设置" hidden>
+      <label><input id="ddspProtect" type="checkbox" checked aria-describedby="protectHint">
+        <span>基频保护<small id="protectHint">保持高音厚度</small></span></label>
+      <label><input id="ddspSupport" type="checkbox" checked aria-describedby="supportHint">
+        <span>高音力度补偿<small id="supportHint">托住偏轻的长音</small></span></label>
     </div>
     <label class="label" for="fullness" id="fullnessLabel" hidden>声音方案</label>
     <select id="fullness" disabled hidden>
@@ -120,9 +127,9 @@
      </div>
     </div>
     <div id="sliders"></div>
-    <div class="fx effects"><label title="变声前检查低频干扰、停顿和过轻的乐句，保留原始分轨"><input id="autoGuide" type="checkbox" checked> 优化导唱</label><label><input id="lift" type="checkbox"> 弱唱补偿</label><label title="快压收住突出的峰值，慢压平衡乐句音量"><input id="compress" type="checkbox"><span id="compressLabel">双级压缩</span></label></div>
+    <div class="fx effects"><label title="变声前检查低频干扰、停顿和过轻的乐句，保留原始分轨"><input id="autoGuide" type="checkbox" checked> 优化导唱</label><label title="轻抬弱唱和字头，与高音力度补偿独立"><input id="lift" type="checkbox"> 弱唱补偿</label><label title="快压收住突出的峰值，慢压平衡乐句音量"><input id="compress" type="checkbox"><span id="compressLabel">双级压缩</span></label></div>
     <div class="fx" id="bodyRow" hidden><label title="仅处理全音域版主唱。保留基频，并在双级压缩后恢复部分长音起伏"><input id="bodyDynamics" type="checkbox" disabled> 本色力度</label><span class="small">保留基频，增强强弱对比</span></div>
-    <div class="small mixNote">新版混音已启用。动态 EQ 调整亮度和齿音，染色、延迟和混响自动跟随人声。</div>
+    <div class="small mixNote">动态 EQ 控制齿音与亮度，压缩平衡乐句，延迟和混响跟随人声。</div>
    </div>
    <details id="advanced"><summary>处理范围与纯伴奏段</summary>
     <label class="small"><input type="checkbox" id="clip">仅处理指定片段</label>

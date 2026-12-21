@@ -72,6 +72,8 @@ def test_experiment_requires_pinned_model_and_index(tmp_path, monkeypatch):
 
 
 def test_cli_offers_pitch_and_the_20_epoch_fallback(tmp_path, monkeypatch):
+    import ddsp_pack
+    monkeypatch.setattr(ddsp_pack, "HOME", tmp_path / "models/ddsp-v2")
     from cover import v1_infer
     monkeypatch.setattr(v1_infer, "ROOT", tmp_path)
     p = tmp_path / "song.wav"

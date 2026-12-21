@@ -17,14 +17,16 @@ from cover import pitch_choices
 from training import thermal
 from training.gpu_slot import gpu_slot
 
-STUDIO_VERSION = "1.2"
+STUDIO_VERSION = "2.0"
+DDSP_LABEL = "高音增强版"
 V1_LABELS = {"stage21": "全音域增强版", "stage15": "常规版", "stage20": "高音特化版", "stage14": "基础气声"}
-CURRENT_VOICES = ("stage21", "stage15")
-VOICE_LABELS = {**INSTALLED_LABELS, "stage11": "咬字与声区", **V1_LABELS}
-STUDIO_VOICES = (*V1_LABELS, "stage06")
+CURRENT_VOICES = ("ddsp", "stage21", "stage15")
+VOICE_LABELS = {**INSTALLED_LABELS, "stage11": "咬字与声区", **V1_LABELS, "ddsp": DDSP_LABEL}
+STUDIO_VOICES = ("ddsp", *V1_LABELS, "stage06")
 PERFORMANCE_VOICES = (*STUDIO_VOICES, "stage11")
 # Saved projects store the original identifiers. Expose descriptive names at the CLI boundary.
 VOICE_OPTIONS = {
+    "ddsp": "ddsp",
     "high": "stage20",
     "range": "stage21",
     "regular": "stage15",
@@ -64,6 +66,12 @@ def body_profile_available(root):
 
 def default_voice():
     """Prefer the latest installed voice. The render checks its complete manifest."""
+    import ddsp_pack
+    try:
+        ddsp_pack.resolve(checksum=False)
+        return "ddsp"
+    except (OSError, ValueError):
+        pass
     for key in V1_LABELS:
         try:
             from cover import v1_infer
@@ -75,7 +83,7 @@ def default_voice():
 
 
 def args_for(argv=None):
-    parser = argparse.ArgumentParser(description=f"tomorin_sing v{STUDIO_VERSION} · 本机歌曲分离、RVC v2 歌声转换及混音")
+    parser = argparse.ArgumentParser(description=f"tomorin_sing v{STUDIO_VERSION} · 本机歌曲分离、DDSP 或 RVC 歌声转换及混音")
     parser.add_argument("--version", action="version", version=f"tomorin_sing v{STUDIO_VERSION}")
     parser.add_argument("song", type=Path, help="本地歌曲，指定 --backing 时为独立导唱")
     parser.add_argument("--backing", type=Path, help="与导唱对齐的独立伴奏，跳过歌曲分离")
@@ -83,7 +91,7 @@ def args_for(argv=None):
                         help="默认 full 使用七模型、主唱提取和去混响，seven 允许独立选择后两步")
     parser.add_argument("--lead", action="store_true", help="分离主唱，默认将和声保留在伴奏中")
     parser.add_argument("--ai-harmony", action="store_true",
-                        help="分轨混音中检测并独立转换和声，支持高音特化版、常规版、全音域增强版和基础气声")
+                        help="分轨混音中检测并独立转换和声，DDSP 主唱配合全音域版和声，也可选 RVC 主唱")
     parser.add_argument("--harmony-gain", type=float, default=0.,
                         help="AI 和声相对自动混音的增益，-12 至 +6 dB")
     parser.add_argument("--dereverb", action="store_true", help="seven 模式下对导唱去混响，full 已启用")
@@ -107,6 +115,10 @@ def args_for(argv=None):
     parser.add_argument("--retrieval", choices=("base",), default="base", help=argparse.SUPPRESS)
     parser.add_argument("--room", type=float, default=.065, help="立体声混响量，0 至 0.3")
     parser.add_argument("--lift", action="store_true", help="变声后轻度补偿弱唱，最高 2.5 dB")
+    parser.add_argument("--ddsp-protect", action=argparse.BooleanOptionalAction,
+                        help="在声码器前保护高音基频，DDSP 默认开启")
+    parser.add_argument("--ddsp-support", action=argparse.BooleanOptionalAction,
+                        help="只补足持续高音的剩余力度缺口，DDSP 默认开启")
     parser.add_argument("--body-dynamics", action="store_true", help="本色力度仅适用于全音域增强版，在压缩前保留基频、增强主唱强弱变化")
     parser.add_argument("--compress", "--dual-compress", action="store_true", help="启用人声双级压缩与联动总线")
     parser.add_argument("--literal-backing", action="store_true", help="指定整数升降调时，伴奏按相同半音数移调，不取最近的八度")
@@ -123,14 +135,24 @@ def args_for(argv=None):
     parser.add_argument("--independent-stems", action="store_true", help="单独保存 01/02，不复用相同分轨的硬链接")
     voices = parser.add_mutually_exclusive_group()
     voices.add_argument("--voice", type=voice_preset, metavar="MODE",
-                        help="优先 range（全音域增强版），regular（常规版，兼容原 adaptive 自适应气声）。"
+                        help="优先 ddsp（高音增强版），range（全音域增强版），regular（常规版，兼容原 adaptive 自适应气声）。"
                              "其他可用模式取决于本机已安装的音色。"
                              + " ".join(f"{key}（{VOICE_LABELS[value]}）"
-                                        for key, value in VOICE_OPTIONS.items() if key not in ('range','regular','adaptive')))
+                                        for key, value in VOICE_OPTIONS.items() if key not in ('ddsp','range','regular','adaptive')))
     voices.add_argument("--model", type=Path, help="其他可信 RVC v2 F0 推理权重")
     parser.add_argument("--index", type=Path, help="可信的配套 FAISS 索引，用于自定义模型")
     args = parser.parse_args(argv)
     args.voice = "custom" if args.model else (args.voice or default_voice())
+    if args.voice == "ddsp":
+        if args.index_rate not in (None, 0.):
+            parser.error("DDSP 不使用检索索引，请省略 --index-rate")
+        if args.noise_scale is not None:
+            parser.error("DDSP 不使用 RVC 的 --noise-scale")
+        args.index_rate = 0.
+        args.ddsp_protect = args.ddsp_protect is not False
+        args.ddsp_support = args.ddsp_support is not False
+    elif args.ddsp_protect is not None or args.ddsp_support is not None:
+        parser.error("基频保护与弱音补偿仅适用于 --voice ddsp")
     if args.body_dynamics and args.voice != "stage21":
         parser.error("本色力度仅适用于全音域增强版")
     if args.backing_mode is None:
@@ -148,7 +170,7 @@ def args_for(argv=None):
         parser.error("档位与所选音色不匹配")
     if args.index_rate is None:
         args.index_rate = .52 if args.voice in ("archPitch","harmonic","silk",*PERFORMANCE_VOICES) else .55
-    if args.voice in ("harmonic","silk",*PERFORMANCE_VOICES) and args.index_rate!=.52:
+    if args.voice != "ddsp" and args.voice in ("harmonic","silk",*PERFORMANCE_VOICES) and args.index_rate!=.52:
         parser.error("该音色固定使用 52% 检索")
     if args.voice in PERFORMANCE_VOICES and args.phrasing:
         parser.error("该音色已内置乐句控制，请关闭旧乐句修饰")
@@ -187,7 +209,7 @@ def args_for(argv=None):
         args.quality = "guide"
     elif args.quality == "full":
         args.lead = args.dereverb = True
-    if args.ai_harmony and (args.voice not in V1_LABELS
+    if args.ai_harmony and (args.voice not in ("ddsp", *V1_LABELS)
                             or args.backing or not args.lead):
         parser.error("AI 和声需要支持的气声音色和原曲主唱分离")
     if not args.ai_harmony and args.harmony_gain:
@@ -244,7 +266,15 @@ def run(args):
 
 
 def _run(args, device, started, *, release_gpu=None):
-    if args.voice in V1_LABELS:
+    is_ddsp = args.voice == "ddsp"
+    if is_ddsp:
+        import ddsp_pack
+        resources = ddsp_pack.resolve()
+        model, index, experiment = resources["singer.pt"], None, None
+        if args.ai_harmony:
+            from cover import v1_infer
+            v1_infer.resolve(v1_infer.RANGE)
+    elif args.voice in V1_LABELS:
         from cover import v1_infer
         model, index, experiment = v1_infer.resolve(args.voice)
     elif args.voice == "stage11":
@@ -313,8 +343,8 @@ def _run(args, device, started, *, release_gpu=None):
             thermal.pause_if_hot(block=True)
     if selected_hash and digest(model)!=selected_hash:
         raise ValueError("分离期间优选模型已更新，请重新生成以采用新版本。")
-    plan["retrieval_mode"] = args.retrieval
-    plan.update(phrasing=args.phrasing,noise_scale=args.noise_scale)
+    plan["retrieval_mode"] = "none" if is_ddsp else args.retrieval
+    plan.update(phrasing=args.phrasing, noise_scale=None if is_ddsp else args.noise_scale)
     if experiment:
         if args.voice in V1_LABELS:
             current = v1_infer.resolve(args.voice)[2]
@@ -323,7 +353,15 @@ def _run(args, device, started, *, release_gpu=None):
         if experiment != current:
             raise ValueError("分离期间实验模型已更新")
         plan["architecture"] = experiment
-    if args.voice in V1_LABELS:
+    if is_ddsp:
+        from cover.ddsp import runtime
+        plan.update(synthesis_seed=2026, index_rate=0., ddsp_protect=args.ddsp_protect,
+                    ddsp_support=args.ddsp_support, engine="DDSP-SVC 6.3", training_step=22000,
+                    generation_semitones=plan["rvc_semitones"])
+        y, refined, plan["ddsp"] = runtime.render(
+            reference, x, pitch, plan["generation_semitones"], device, resources,
+            protect=args.ddsp_protect, seed=plan["synthesis_seed"], progress=update)
+    elif args.voice in V1_LABELS:
         plan["synthesis_seed"] = 2026
         y = v1_infer.synthesize(args.voice, x, pitch, cuts, plan, device, args.index_rate, reference, update)
     elif args.voice == "stage11":
@@ -368,7 +406,11 @@ def _run(args, device, started, *, release_gpu=None):
     if args.fullness in ("dynamics","both"):
         from cover.fullness import reshape_dynamics
         dry = reshape_dynamics(dry, pitch, plan)
-    if args.lift:
+    if is_ddsp:
+        dry, plan["body_contour"], plan["weak_note_support"] = runtime.finish(
+            dry, reference, pitch, refined, plan["voice_semitones"],
+            lift=args.lift, support=args.ddsp_support)
+    elif args.lift:
         from cover.voice_body import lift_voice
         dry = lift_voice(dry, pitch, enabled=True)
     if args.body_dynamics:
@@ -386,8 +428,10 @@ def _run(args, device, started, *, release_gpu=None):
         harmony_post = 0 if keep_pitch else plan["vocal_post_semitones"]
         progress(86, "检测独立和声，排除主唱残留" + (" · AI 和声保持原调" if keep_pitch else ""))
         chorus, harmony_info = harmony.convert(vocals, lead, harmony_steps, device,
-            preset=args.voice, post=harmony_post, formant=args.formant,
+            preset="stage21" if is_ddsp else args.voice, post=harmony_post, formant=args.formant,
             noise_scale=args.noise_scale, progress=lambda fraction, msg: progress(86+3*fraction,msg))
+        if is_ddsp:
+            harmony_info["voice_preset"] = "stage21"
         if not harmony_info["converted"]:
             progress(89,harmony_info["reason"])
         voice.clean()
@@ -418,7 +462,7 @@ def _run(args, device, started, *, release_gpu=None):
     mix, wet, dry, backing, metrics = render(song, backing, dry, guide, pitch, plan["voice_semitones"],
         args.gain, args.room, compress=args.compress, original_lead=lead, harmony=chorus,
         harmony_db=args.harmony_gain, stems=stems if args.ai_harmony else None,
-        **({"parallel":True,"preserve_dynamics":True} if args.body_dynamics else {}))
+        **({"parallel":True,"preserve_dynamics":True} if args.body_dynamics or is_ddsp else {}))
     if args.compress:
         plan["compressor"] = metrics["production"]["compressor"]
     metrics["production"]["fallbacks"][:0] = shift_info["fallbacks"]
@@ -490,6 +534,11 @@ def _run(args, device, started, *, release_gpu=None):
             import hashlib
             key = hashlib.sha256(str(snapshot.relative_to(ROOT)).encode()).hexdigest()[:24]
             report.update(voice_preset="run"+key)
+    elif is_ddsp:
+        report.update(voice=DDSP_LABEL+" · DDSP-SVC 6.3", index_sha256=None,
+                      model_sha256=ddsp_pack.FILES["singer.pt"][3],
+                      encoder_sha256=ddsp_pack.FILES[ddsp_pack.ENCODER][3],
+                      vocoder_sha256=ddsp_pack.FILES["vocoder/model.ckpt"][3])
     else:
         variant = VOICE_LABELS[args.voice]
         report.update(voice=f"{variant} RVC v2 40k (unofficial AI cover)",

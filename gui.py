@@ -73,7 +73,7 @@ def mix_label(info):
 
 
 def harmony_available(voice, quality, lead):
-    return voice in V1_LABELS and (quality == "full" or (quality == "seven" and lead))
+    return voice in ("ddsp", *V1_LABELS) and (quality == "full" or (quality == "seven" and lead))
 
 
 def production_note(info):
@@ -104,6 +104,9 @@ def experiment_available(preset):
         elif preset == "silk":
             from assets import silk_preset
             silk_preset()
+        elif preset == "ddsp":
+            import ddsp_pack
+            ddsp_pack.resolve()
         elif preset in V1_LABELS:
             from cover import v1_infer
             v1_infer.resolve(preset)
@@ -154,7 +157,7 @@ def command(song, quality, pitch, gain, index_rate, lead, clip=None, *,
             backing=None, room=.065, sections="", voice=None, formant=0,
             dereverb=False, fullness=None, backing_mode="parts", mix_mode="ensemble", compress=False,
             lift=False, auto_guide=False, ai_harmony=False, harmony_gain_db=0., pitch_engine=None,
-            body_dynamics=False):
+            body_dynamics=False, ddsp_protect=None, ddsp_support=None):
     path = Path(song.strip().strip('"')).expanduser()
     if not path.is_file():
         raise ValueError("请选择已有的歌曲文件。")
@@ -176,7 +179,13 @@ def command(song, quality, pitch, gain, index_rate, lead, clip=None, *,
         raise ValueError("请选择该模型支持的声音方案。")
     if fullness != "base" and voice not in VOICE_LEVELS:
         raise ValueError("自主力度和声源饱满仅适用于「连续音高与清浊」。")
-    if voice in VOICE_LEVELS and index_rate != .52:
+    if voice == "ddsp":
+        index_rate = 0.
+        if any(x is not None and type(x) is not bool for x in (ddsp_protect, ddsp_support)):
+            raise ValueError("DDSP 保护开关无效")
+    elif ddsp_protect is not None or ddsp_support is not None:
+        raise ValueError("高音保护开关仅适用于 DDSP")
+    elif voice in VOICE_LEVELS and index_rate != .52:
         raise ValueError("该音色的检索率固定为 52%。")
     if backing is not None:
         # The CLI detects an independent guide from --backing. Ignore stale UI switches.
@@ -187,6 +196,11 @@ def command(song, quality, pitch, gain, index_rate, lead, clip=None, *,
             "--quality", quality, "--pitch", str(pitch), "--gain", f"{gain:g}",
             "--formant", f"{formant:g}",
             "--index-rate", f"{index_rate:.2f}", "--room", f"{room:g}"]
+    if voice == "ddsp":
+        if ddsp_protect is False:
+            args.append("--no-ddsp-protect")
+        if ddsp_support is False:
+            args.append("--no-ddsp-support")
     if voice == "classic":
         model, index = classic_pair()
         args.extend(["--model", str(model), "--index", str(index)])
@@ -261,6 +275,9 @@ def reset_mix(app):
     app.compress.set(stage)
     app.lift.set(stage)
     app.body_dynamics.set(True)
+    if hasattr(app, "ddsp_protect"):
+        app.ddsp_protect.set(True)
+        app.ddsp_support.set(True)
     app.auto_guide.set(stage)
     app.room.set(16 if stage else 13)
 
@@ -290,6 +307,8 @@ class Studio(tk.Tk):
         self.compress = tk.BooleanVar(value=False)
         self.lift = tk.BooleanVar(value=False)
         self.body_dynamics = tk.BooleanVar(value=True)
+        self.ddsp_protect = tk.BooleanVar(value=True)
+        self.ddsp_support = tk.BooleanVar(value=True)
         self.auto_guide = tk.BooleanVar(value=False)
         self.song = tk.StringVar(value=song)
         self.quality = tk.StringVar(value="full")
@@ -506,7 +525,7 @@ class Studio(tk.Tk):
         self.voice_buttons = {}
         self.archive_button = ttk.Button(arch, text="模型归档", command=self.toggle_archive)
         self.archive_button.grid(row=0, column=1, sticky="ew", padx=(0, p(4)), pady=p(2))
-        voices = [*V1_LABELS.items(), ("stage06", VOICE_LABELS["stage06"]), ("classic", CLASSIC_LABEL),
+        voices = [("ddsp", VOICE_LABELS["ddsp"]), *V1_LABELS.items(), ("stage06", VOICE_LABELS["stage06"]), ("classic", CLASSIC_LABEL),
                   ("silk", VOICE_LABELS["silk"]), ("harmonic", VOICE_LABELS["harmonic"]),
                   ("archPitch", "连续音高与清浊"), ("selected", "联合精训 · 20 轮")]
         for i, (key, label) in enumerate(voices):
@@ -542,7 +561,10 @@ class Studio(tk.Tk):
         ttk.Checkbutton(controls, text="自动优化导唱", variable=self.auto_guide).pack(side="left")
         ttk.Checkbutton(controls, text="弱唱补偿", variable=self.lift).pack(side="left", padx=p(8))
         self.body_switch = ttk.Checkbutton(controls, text="本色力度", variable=self.body_dynamics)
-        mix_options = row(settings, "")
+        self.ddsp_row = row(settings, "DDSP 2.0")
+        ttk.Checkbutton(self.ddsp_row, text="基频保护", variable=self.ddsp_protect).pack(side="left")
+        ttk.Checkbutton(self.ddsp_row, text="高音力度补偿", variable=self.ddsp_support).pack(side="left", padx=p(8))
+        self.mix_options = mix_options = row(settings, "")
         ttk.Checkbutton(mix_options, text="双级压缩", variable=self.compress).pack(side="left")
         ttk.Label(mix_options, text="快压控制峰值，慢压平衡乐句音量", foreground=SOFT,
                   wraplength=p(220)).pack(side="left", padx=p(8))
@@ -704,15 +726,22 @@ class Studio(tk.Tk):
             self.body_switch.pack(side="left")
         else:
             self.body_switch.pack_forget()
-        eligible = harmony_available(preset, "guide" if guide else quality, self.lead.get())
+        if preset == "ddsp":
+            self.ddsp_row.pack(fill="x", pady=self.px(4), before=self.mix_options)
+        else:
+            self.ddsp_row.pack_forget()
+        can_harmonize = preset != "ddsp" or self.available_models.get("stage21", False)
+        eligible = can_harmonize and harmony_available(preset, "guide" if guide else quality, self.lead.get())
         enabled = eligible and (quality == "full" if self.harmony_preference is None else self.harmony_preference)
         self.ai_harmony.set(enabled)
         self.harmony_switch.configure(state="normal" if eligible and not busy else "disabled")
         self.harmony_slider.state(["!disabled" if enabled and not busy else "disabled"])
         if guide:
             note = "独立导唱没有可分离的和声轨"
-        elif preset not in V1_LABELS:
-            note = "请选择全音域增强版或常规版"
+        elif not can_harmonize:
+            note = "AI 和声还需要安装全音域增强版"
+        elif preset not in ("ddsp", *V1_LABELS):
+            note = "请选择高音增强版、全音域增强版或常规版"
         elif not eligible:
             note = "请先开启主唱与和声分离"
         else:
@@ -745,7 +774,7 @@ class Studio(tk.Tk):
             self.rate_row.pack_forget()
             if self.unlocked_rate is None:
                 self.unlocked_rate = self.index_percent.get()
-            self.index_percent.set(52)
+            self.index_percent.set(0 if preset == "ddsp" else 52)
         else:
             self.rate_row.pack(fill="x", pady=self.px(4), before=self.room_row)
             if self.unlocked_rate is not None:
@@ -757,7 +786,11 @@ class Studio(tk.Tk):
         self.pitch_box.configure(state="disabled" if busy else "normal")
         button = self.voice_buttons[preset]
         missing = not busy and button.instate(["disabled"])
-        self.voice_hint.configure(text="缺少模型或配套索引" if missing else "固定索引率 52%" if fixed else "回退音色")
+        if preset == "ddsp":
+            hint = "缺少 DDSP 主唱依赖" if missing else "DDSP 6.3 · 22,000 步"
+        else:
+            hint = "缺少模型或配套索引" if missing else "固定索引率 52%" if fixed else "回退音色"
+        self.voice_hint.configure(text=hint)
         self.pitch_hint()
         self.submit.configure(state="disabled" if busy else "normal",
                               text="正在生成" if busy else "生成整首" if full else "生成试听")
@@ -946,6 +979,9 @@ class Studio(tk.Tk):
         self.harmony_steps.set(0 if migrated else info.get("harmony_gain_db", 0) * 2)
         self.compress.set(bool(info.get("compress")))
         self.lift.set(bool(info.get("lift")))
+        if preset == "ddsp":
+            self.ddsp_protect.set(info.get("ddsp_protect", True))
+            self.ddsp_support.set(info.get("ddsp_support", True))
         if preset == "stage21":
             self.body_dynamics.set(info.get("body_dynamics") is True)
         self.auto_guide.set(bool(info.get("auto_guide")))
@@ -1010,7 +1046,7 @@ class Studio(tk.Tk):
             "先选歌曲，建议从带主唱的片段试听 20 到 40 秒。\n"
             "若有对齐的清唱和伴奏，可切到「导唱＋伴奏」。\n\n"
             "完整流程先用七模型提取人声，再分主唱并去混响。选择七模型可单独开关后两步。\n"
-            "默认使用全音域增强版，兼顾中低音厚度和高音连贯性。也可切换到常规版。\n"
+            "优先使用 DDSP 高音增强版。可切换到全音域增强版或常规版。\n"
             "A 现版、E élastique e3、C R3 保留包络。E 需要本机 FL Studio。\n"
             "分声部移调只分析一次伴奏，保持原调时跳过。\n"
             "手动 +12 时仅主唱升八度，AI 和声与伴奏保持原调。手动 −12 时主唱和 AI 和声降八度，伴奏保持原调。\n"
@@ -1080,6 +1116,8 @@ class Studio(tk.Tk):
                            backing_mode="parts", pitch_engine=self.pitch_engine.get(),
                            ai_harmony=self.ai_harmony.get(), harmony_gain_db=self.harmony_steps.get() * .5,
                            compress=self.compress.get(), lift=self.lift.get(), auto_guide=self.auto_guide.get(),
+                           ddsp_protect=self.ddsp_protect.get() if self.voice.get() == "ddsp" else None,
+                           ddsp_support=self.ddsp_support.get() if self.voice.get() == "ddsp" else None,
                            body_dynamics=(self.voice.get() == "stage21" and body_profile_available(ROOT)
                                           and self.body_dynamics.get()))
             self.process = subprocess.Popen(

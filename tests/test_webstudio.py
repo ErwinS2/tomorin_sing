@@ -21,6 +21,8 @@ import webstudio as web
 
 @pytest.fixture
 def library(tmp_path, monkeypatch):
+    import ddsp_pack
+    monkeypatch.setattr(ddsp_pack, "HOME", tmp_path / "models/ddsp-v2")
     for module in (assets, gui, web, v1_infer):
         monkeypatch.setattr(module, "ROOT", tmp_path)
     # plain() captures ROOT as its default when imported.
@@ -391,11 +393,11 @@ def test_launcher_skips_studio_without_current_mix_and_backing_modes(monkeypatch
     current = dict(app="tomori-local-v1", displayName="tomorin_sing", partsMode=True,
                    studio09=True, studio11=True, studio11extra=True, studio15=True,
                    namedPresets=True, ensembleMix=True, aiHarmony=True, ensembleOnly=True, directPitch=True,
-                   pitchEngines=web.pitch_engines(), pitchDefault="base",bodyDynamics=True,version="1.2")
+                   pitchEngines=web.pitch_engines(), pitchDefault="base",bodyDynamics=True,version="2.0")
     if legacy=="mix":
         stale = [dict(current, ensembleOnly=False, wholeMix=True, fusionMix=True)]
     elif legacy=="version":
-        stale = [dict(current,version="1.1"),{k:v for k,v in current.items() if k!="version"}]
+        stale = [dict(current,version="1.2"),dict(current,version="1.1"),{k:v for k,v in current.items() if k!="version"}]
     else:
         stale = [{k: v for k, v in current.items() if k != missing} for missing in current if missing!="version"]
     conn = Mock()
@@ -443,7 +445,7 @@ def test_local_page_and_post_origin_guards(server):
     assert "Access-Control-Allow-Origin" not in headers
     about = request(server, "/api/about")[2]
     assert about["app"] == "tomori-local-v1" and about["harmonicStudio"] is True
-    assert about["version"] == "1.2"
+    assert about["version"] == "2.0"
     assert about["silkStudio"] is True
     assert about["stage06Studio"] is True
     assert about["partsMode"] is True
@@ -717,7 +719,7 @@ def test_v1_defaults_and_fallbacks(library, monkeypatch):
         assert args_for(cmd[4:]).body_dynamics is enabled
     with pytest.raises(ValueError,match="全音域"):
         web.build_job(dict(job,voice="stage15",body_dynamics=True))
-    assert tuple(web.CURRENT_VOICES)==("stage21", "stage15")
+    assert tuple(web.CURRENT_VOICES)==("ddsp", "stage21", "stage15")
     for key in ("stage14", "stage15", "stage20", "stage21"):
         assert args_for(web.build_job(dict(job, voice=key))[1][4:]).voice == key
         for invalid in (dict(rate=.61), dict(phrasing=True), dict(fullness="smooth")):
@@ -1050,3 +1052,31 @@ def test_worker_transitions_over_http(server, monkeypatch):
     failed = wait_until(lambda s: s["status"] == "error")
     assert len(failed["log"]) == 100 and failed["log"][-1] == "119"
     assert "result" not in failed and server.worker.proc is None
+
+
+def test_ddsp_web_job_and_isolated_harmony_dependency(library, monkeypatch):
+    monkeypatch.setattr(web, "separation_issue", lambda *a, **kw: "")
+    choices = {"ddsp": {"retrieval": False, "step": 22000}}
+    monkeypatch.setattr(web, "variants", lambda: choices)
+    source = web.INPUT / "example.wav"
+    source.write_bytes(tone())
+    job = dict(action="sing", song=web.mkid(source), quality="full", lead=True,
+               voice="ddsp", pitch="12", rate=0, gain=0, formant=0, room=.08,
+               ddsp_protect=True, ddsp_support=False)
+    _, args = web.build_job(job)
+    params = args_for(args[4:])
+    assert params.voice == "ddsp" and params.pitch == 12
+    assert params.ddsp_protect and not params.ddsp_support
+    assert params.index_rate == 0 and not params.literal_backing
+    with pytest.raises(ValueError, match="全音域增强版"):
+        web.build_job(dict(job, ai_harmony=True))
+    with pytest.raises(ValueError, match="检索"):
+        web.build_job(dict(job, rate=.52))
+    with pytest.raises(ValueError):
+        web.build_job(dict(job, ddsp_support="false"))
+    choices["stage21"] = {"fixed_rate": True}
+    with pytest.raises(ValueError, match="仅适用于"):
+        web.build_job(dict(job, voice="stage21", rate=.52))
+    _, args = web.build_job(dict(job, ai_harmony=True, ddsp_support=True))
+    params = args_for(args[4:])
+    assert params.ddsp_support and params.ai_harmony

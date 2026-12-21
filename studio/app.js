@@ -100,6 +100,9 @@ voiceButtons.forEach(b=>b.onclick=()=>{
 let supportsBody=false,bodyPreference=true;
 $('bodyDynamics').onchange=()=>{bodyPreference=$('bodyDynamics').checked};
 function updateBody(){
+ const ddsp=val('voice')==='ddsp';
+ $('ddspRow').hidden=!ddsp;
+ $('ddspProtect').disabled=$('ddspSupport').disabled=!ddsp;
  const allowed=supportsBody&&val('voice')==='stage21';
  $('bodyRow').hidden=$('bodyDynamics').disabled=!allowed;
  $('bodyDynamics').checked=allowed&&bodyPreference
@@ -121,10 +124,11 @@ function updateVoice(){
   slider.value=slider.dataset.previous;delete slider.dataset.previous;slider.oninput()
  }
  slider.disabled=fixed;
- slider.title=fixed?'该音色的检索率固定为 52%':'';
+ slider.title=preset==='ddsp'?'DDSP 主唱不使用检索索引':fixed?'该音色的检索率固定为 52%':'';
  slider.closest('.range').hidden=fixed;
  $('rateNote').hidden=!fixed;
- $('rateNote').textContent='固定索引率 '+slider.value+'%';
+ $('rateNote').classList.toggle('ddsp',preset==='ddsp');
+ $('rateNote').textContent=preset==='ddsp'?'DDSP 6.3 · 22,000 步':'固定索引率 '+slider.value+'%';
  syncHarmony()
 }
 function voiceOf(h){
@@ -261,7 +265,8 @@ function takeSettings(i){
    i.voice_preset==='archPitch'?fullnessLabels.get(i.fullness||'base'):'';
  const mix=mixLabel(i);
  const backing=i.backing_semitones?backingLabel(i):'';
- return [backing,mix,i.body_dynamics===true&&'本色力度',name,harmonyLabel(i),!full&&i.dereverb&&'去混响',mode].filter(Boolean).join(' · ')
+ const detail=i.voice_preset==='ddsp'?[i.ddsp_protect!==false&&'基频保护',i.ddsp_support!==false&&'高音力度补偿'].filter(Boolean).join(' · '):'';
+ return [backing,mix,detail,i.body_dynamics===true&&'本色力度',name,harmonyLabel(i),!full&&i.dereverb&&'去混响',mode].filter(Boolean).join(' · ')
 }
 function harmonySkipped(i){
  return i?.harmony_processing?.converted===false
@@ -322,7 +327,7 @@ function rows(){
   const i=h.info;if(listMode==='related'&&i.input!==activeSong()?.name)continue;
   const sel=h.name===active?.name;
   const key=i.voice_semitones?sign(i.voice_semitones)+' 半音':'原调';
-  const desc=[takeSettings(i),key].filter(Boolean).join(' · ')+'  ·  共振峰 '+sign(i.formant_semitones||0)+'  ·  索引 '+Math.round(i.index_rate*100)+'%'+(i.full_song?'':'  ·  片段 '+fmt(i.offset_seconds))+(i.auto_guide?(i.guide_processing?.changed?' · 导唱优化':' · 导唱原样保留'):'')+(i.lift?' · 补偿':'')+(i.compress?' · 压缩':'');
+  const desc=[takeSettings(i),key].filter(Boolean).join(' · ')+'  ·  共振峰 '+sign(i.formant_semitones||0)+(i.voice_preset==='ddsp'?'  ·  DDSP 6.3':'  ·  索引 '+Math.round(i.index_rate*100)+'%')+(i.full_song?'':'  ·  片段 '+fmt(i.offset_seconds))+(i.auto_guide?(i.guide_processing?.changed?' · 导唱优化':' · 导唱原样保留'):'')+(i.lift?' · 补偿':'')+(i.compress?' · 压缩':'');
   let el=item((listMode!=='related'?title(i.input)+'  /  ':'')+voiceOf(h),desc,sel,()=>{
     if(sel){$('play').click();return}
     if(i.input!==activeSong()?.name){const song=lib.songs.find(t=>t.name===i.input);if(song){$('song').value=song.id;populate()}}
@@ -418,14 +423,18 @@ function scope(){
 function syncHarmony(){
  const quality=val('quality');
  const lead=quality==='full'||(quality==='seven'&&$('lead').checked);
- const supported=harmonyVoices.has(val('voice'));
+ const ddsp=val('voice')==='ddsp';
+ const missingHarmony=ddsp&&!lib.voices.stage21;
+ const supported=harmonyVoices.has(val('voice'))&&!missingHarmony;
  const eligible=supported&&lead;
  const enabled=eligible&&(harmonyPreference??(quality==='full'));
  $('aiHarmony').disabled=!eligible;$('aiHarmony').checked=enabled;
  $('harmonyGain').disabled=$('harmonyGain').closest('.range').hidden=!enabled;
  $('harmonyHint').textContent=quality==='guide'?'独立导唱没有可分离的和声轨。':
+  missingHarmony?'AI 和声需要安装全音域增强版。':
   !supported?'当前音色不支持 AI 和声。':
   !lead?'请先开启「分离主唱与和声」。':
+  enabled&&ddsp?'全音域增强版演唱和声，手动升 12 半音时和声保持原调。':
   enabled?'转换原有和声。多声部重叠时，建议先试听副歌。':'保留伴奏中的原和声。';
  pitchLabel()
 }
@@ -439,6 +448,10 @@ function apply(h){
  const requested=Number(legacy?12:i.requested_pitch==='auto'?i.voice_semitones:i.requested_pitch??i.voice_semitones??defaultPitch);
  setPitch(requested);
  $('lift').checked=!!i.lift;$('compress').checked=!!i.compress;$('autoGuide').checked=!!i.auto_guide;
+ if(i.voice_preset==='ddsp'){
+  $('ddspProtect').checked=i.ddsp_protect!==false;
+  $('ddspSupport').checked=i.ddsp_support!==false;
+ }
  if(i.voice_preset==='stage21'){bodyPreference=i.body_dynamics===true;updateBody()}
  const saved=savedEngine(i);
  $('pitchEngine').value=saved?.key??defaultEngine;
@@ -471,6 +484,7 @@ function resetMix(){
  syncHarmony();
  $('autoGuide').checked=true;
  $('lift').checked=$('compress').checked=stage;
+ $('ddspProtect').checked=$('ddspSupport').checked=true;
  bodyPreference=true;updateBody();
  $('room').value=defaultRoom();$('room').oninput()
 }
@@ -508,9 +522,10 @@ function generate(short){
   ...($('aiHarmony').checked&&!$('aiHarmony').disabled?{ai_harmony:true,harmony_gain_db:+val('harmonyGain')}:{}),
   fullness:$('fullness').disabled?'base':val('fullness'),dereverb:!guide&&$('dereverb').checked,
   auto_guide:$('autoGuide').checked,lift:$('lift').checked,compress:$('compress').checked,
+  ...(val('voice')==='ddsp'?{ddsp_protect:$('ddspProtect').checked,ddsp_support:$('ddspSupport').checked}:{}),
   ...($('bodyDynamics').checked&&!$('bodyDynamics').disabled?{body_dynamics:true}:{}),
   pitch:String(pitch),quality:val('quality'),
-  gain:+val('gain'),formant:+val('formant'),rate:val('rate')/100,room:val('room')/100,
+  gain:+val('gain'),formant:+val('formant'),rate:val('voice')==='ddsp'?0:val('rate')/100,room:val('room')/100,
   clip,start,duration:short?20:Number(val('duration')),sections,lead:!guide&&$('lead').checked})
 }
 $('generate').onclick=()=>generate(false);$('sample').onclick=()=>generate(true);
@@ -680,7 +695,7 @@ async function listenHome(){
 $('help').onclick=()=>dialog('使用说明',[
  '点击曲名切换歌曲，或把本机音频拖到播放区。已生成的版本可按当前时间切换，点「套用参数」恢复设置。',
  '默认用七模型提取人声，再分主唱、去混响。选「Ugamii 七模型」可分别开关后两步。成品混响单独调节，设为 0 可关闭。',
- '默认选用全音域增强版，兼顾中低音厚度和高音连贯性。也可切换到常规版。点「重置」恢复默认音色和参数。',
+ '优先选用 DDSP 高音增强版，基频保护在生成时保持高音厚度，高音力度补偿只托住仍偏轻的长音。切换到全音域增强版或常规版可使用旧版音色。',
  '双级压缩平衡峰值与乐句音量，动态 EQ 控制刺耳频段。可单独调节 AI 和声音量，和声密集时建议先试听副歌。',
  '可先在「乐器移调对比」试听，再按相同字母选定伴奏算法。手动 +12 时仅主唱升八度，AI 和声与伴奏保持原调。手动 −12 时主唱与 AI 和声降八度，伴奏保持原调。其他手动音高下，伴奏跟随人声移调。作品记录会列出所用算法和插件。',
  '人声音高按所选半音数直接生成，默认升 5 个半音。选择 0 可保持原调。',

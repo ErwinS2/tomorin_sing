@@ -17,6 +17,9 @@
 !/docs/scoring-07.md
 /cover/*
 !/cover/*.py
+!/cover/ddsp/
+/cover/ddsp/*
+!/cover/ddsp/*.py
 !/cover/body_profile.json
 /studio/*
 !/studio/*.js

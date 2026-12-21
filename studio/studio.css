@@ -317,3 +317,27 @@ dialog::backdrop{background:#17183170}
  .actions button{font-size:13px;padding-inline:5px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* DDSP 2.0 · keep the singer and its two independent controls together. */
+#voiceModes:has([data-voice="ddsp"]:not([hidden])):has([data-voice="stage21"]:not([hidden])):has([data-voice="stage15"]:not([hidden])){
+ grid-template-columns:1.06fr 1.14fr .86fr;gap:6px
+}
+#voiceModes button{padding:10px 8px;align-items:center;min-width:0;text-align:center;transition:background .18s,border-color .18s}
+#voiceModes button[aria-pressed=true]{background:#f2f0ff;color:#4635ae;border-color:#8577ed}
+#voiceModes small{font-size:11.5px;letter-spacing:.1px}
+#rateNote.ddsp{font-variant-numeric:tabular-nums;color:#5545b8;font-size:12px}
+#ddspRow{display:grid;grid-template-columns:1fr 1.12fr;gap:10px;margin:9px 0 12px;background:#f7f7fc;
+ border:1px solid #eaeaf3;border-radius:11px;padding:11px 12px;color:#30334d}
+#ddspRow label{gap:9px;min-width:0;line-height:1.45;font-weight:600}
+#ddspRow label+label{border-left:1px solid #dddfee;padding-left:14px}
+#ddspRow input{flex-shrink:0}
+#ddspRow small{display:block;color:#676a82;font-weight:400;font-size:11.5px;margin-top:1px}
+#ddspRow input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:430px){
+ #voiceModes b{font-size:13px}#voiceModes button{padding-inline:3px}
+ #ddspRow{padding:10px 8px;gap:6px}#ddspRow label{gap:6px}#ddspRow label+label{padding-left:9px}
+}
+@media(max-width:350px){
+ #voiceModes b{font-size:12px}#voiceModes small{font-size:10px}
+ #ddspRow small{display:none}#ddspRow label{font-size:12px}
+}

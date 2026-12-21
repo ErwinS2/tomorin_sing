@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 import assets
+import ddsp_pack
 from cover import audio, formant, voice, v1_infer
 from cover.storage import share_stems, same_stem, STEMS
 from gui import Studio, command
@@ -62,6 +63,7 @@ def test_solo_post_transpose():
 
 def test_desktop_to_cli(tmp_path, monkeypatch):
     monkeypatch.setattr(v1_infer, "ROOT", tmp_path)
+    monkeypatch.setattr(ddsp_pack, "HOME", tmp_path / "models/ddsp-v2")
     song = tmp_path / "我的歌.wav"
     music = tmp_path / "伴奏.wav"
     song.touch()
@@ -160,6 +162,7 @@ def test_experiment_render_and_restore(tmp_path, monkeypatch, step):
 
 def test_desktop_separation_and_fullness(tmp_path, monkeypatch):
     monkeypatch.setattr(v1_infer, "ROOT", tmp_path)
+    monkeypatch.setattr(ddsp_pack, "HOME", tmp_path / "models/ddsp-v2")
     song, backing = tmp_path / "人声.wav", tmp_path / "伴奏.wav"
     song.touch()
     backing.touch()
@@ -401,6 +404,7 @@ def test_desktop_stage06_appears_only_after_acceptance(tmp_path, monkeypatch):
     import gui
     monkeypatch.setattr(gui, "ROOT", tmp_path)
     monkeypatch.setattr(v1_infer, "ROOT", tmp_path)
+    monkeypatch.setattr(ddsp_pack, "HOME", tmp_path / "models/ddsp-v2")
     monkeypatch.setattr(assets, "harmonic_preset", lambda: {})
     monkeypatch.setattr(assets, "silk_preset", lambda: {})
     verify = Mock(side_effect=ValueError("尚未通过验收"))

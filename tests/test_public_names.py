@@ -4,6 +4,7 @@ import re
 
 import pytest
 
+import ddsp_pack
 import sing
 import voicepack
 
@@ -40,6 +41,8 @@ def test_help_uses_features(capsys):
 def test_public_docs_and_release_are_in_sync():
     root = Path(__file__).resolve().parents[1]
     readme = (root / "README.md").read_text("utf8")
+    url, sha256 = ddsp_pack.SOURCES[ddsp_pack.SINGER]
+    assert url in readme and sha256 in readme
     assert voicepack.URL in readme and voicepack.SHA256 in readme
     for filename in voicepack.ARCHIVE_NAMES.values():
         if filename.startswith("weights/"):

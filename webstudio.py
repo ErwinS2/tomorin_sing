@@ -135,6 +135,13 @@ def variants():
     def checksum(p):
         s=p.stat()
         return audio_hash(p,s.st_size,s.st_mtime_ns)
+    import ddsp_pack
+    try:
+        ddsp_paths = ddsp_pack.resolve(checksum=False)
+        if all(checksum(path) == ddsp_pack.FILES[name][3] for name, path in ddsp_paths.items()):
+            result["ddsp"] = dict(label=VOICE_LABELS["ddsp"], retrieval=False, step=22000)
+    except (ValueError, OSError):
+        pass
     for key, label in V1_LABELS.items():
         try:
             from cover import v1_infer
@@ -531,7 +538,7 @@ def build_job(d):
         return '筛选人声素材',base+['-m','training.rounds','--kind',kind,
             *(['--separate'] if d['separate'] else []),'--ids',*ids]
     check(action=='sing','未知任务')
-    check(all(isinstance(d.get(k,False),bool) for k in ('lead','dereverb','clip','lift','compress','auto_guide','ai_harmony','body_dynamics')))
+    check(all(isinstance(d.get(k,False),bool) for k in ('lead','dereverb','clip','lift','compress','auto_guide','ai_harmony','body_dynamics','ddsp_protect','ddsp_support')))
     ai_harmony = d.get('ai_harmony', False)
     check(ai_harmony or 'harmony_gain_db' not in d, "开启 AI 和声后才能设置和声音量")
     harmony_gain = number(d,'harmony_gain_db',-12,6) if 'harmony_gain_db' in d else 0.
@@ -548,9 +555,15 @@ def build_job(d):
     check(isinstance(preset,str) and preset in choice,"音色已更新，请刷新并重新选择")
     check(preset not in STUDIO_VOICES or d.get("phrasing", False) is False, "该音色已内置乐句规划")
     option=choice[preset]
+    if preset == "ddsp":
+        check(not ai_harmony or "stage21" in choice, "AI 和声需要安装全音域增强版，可先关闭和声")
+    else:
+        check("ddsp_protect" not in d and "ddsp_support" not in d, "高音保护选项仅适用于 DDSP")
     clip=(number(d,'start',0,14400),number(d,'duration',1,14400)) if d.get('clip') else None
     check(isinstance(d.get('sections',''),str) and len(d.get('sections',''))<=600)
     rate=number(d,'rate',0,1)
+    if preset=="ddsp":
+        check(rate==0, "DDSP 不使用检索索引")
     check(not option.get("fixed_rate") or rate==.52, "该音色的检索率固定为 52%")
     check(d.get("retrieval","base") == "base", "请使用当前音色的默认检索")
     check(isinstance(d.get("fullness",""),str), "请选择有效的声音方案")
@@ -564,7 +577,8 @@ def build_job(d):
                  mix_mode=d.get('mix_mode', 'ensemble'), compress=d.get('compress', False),
                  ai_harmony=ai_harmony, harmony_gain_db=harmony_gain,
                  lift=d.get('lift',False), auto_guide=d.get('auto_guide',False),
-                 body_dynamics=d.get('body_dynamics',False))
+                 body_dynamics=d.get('body_dynamics',False),
+                 ddsp_protect=d.get('ddsp_protect'), ddsp_support=d.get('ddsp_support'))
     problem = separation_issue(quality, d.get('lead',False), d.get('dereverb',False))
     check(not problem, problem)
     if 'paths' in option:
